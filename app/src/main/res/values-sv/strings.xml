@@ -1603,4 +1603,26 @@
     <string name="connect_addon_already">%1$s finns redan här</string>
     <string name="connect_addon_failed">Det gick inte att lägga till %1$s</string>
     <string name="connect_footer">Fungerar i samma Wi-Fi- eller Ethernet-nätverk, via telefonens surfzon och via USB-internetdelning. En parkopplad dator återansluter själv, även efter omstart eller byte av IP-adress.</string>
+    <string name="custom_artwork">Mitt animerade omslag</string>
+    <string name="custom_artwork_subtitle">En video eller GIF från enheten</string>
+    <string name="custom_artwork_song">Välj för den här låten</string>
+    <string name="custom_artwork_album">Välj för hela albumet</string>
+    <string name="custom_artwork_remove_song">Ta bort från låten</string>
+    <string name="custom_artwork_remove_album">Ta bort från albumet</string>
+    <string name="custom_artwork_done">Omslag tillagt</string>
+    <string name="custom_lyrics">Mina synkade låttexter</string>
+    <string name="custom_lyrics_subtitle">LRC eller TTML</string>
+    <string name="custom_lyrics_import">Importera en fil</string>
+    <string name="custom_lyrics_paste">Klistra in låttext</string>
+    <string name="custom_lyrics_remove">Ta bort min låttext</string>
+    <string name="custom_lyrics_done">Låttext tillagd</string>
+    <string name="custom_added">Tillagd</string>
+    <string name="custom_paste_title">Klistra in synkad låttext</string>
+    <string name="custom_paste_hint">[00:12.50] Första raden</string>
+    <string name="custom_paste_save">Spara</string>
+    <string name="custom_importing">Importerar…</string>
+    <string name="custom_import_too_large">Filen är för stor</string>
+    <string name="custom_import_unsupported">Kunde inte läsas som video eller animerad GIF</string>
+    <string name="custom_import_not_synced">Inga tidsstämplar hittades. Låttexten behöver LRC- eller TTML-tider</string>
+    <string name="custom_import_failed">Importen misslyckades</string>
 </resources>

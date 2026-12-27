@@ -1709,4 +1709,26 @@
     <string name="connect_addon_already">%1$s sudah ada di sini</string>
     <string name="connect_addon_failed">Tidak bisa menambahkan %1$s</string>
     <string name="connect_footer">Berfungsi di jaringan Wi-Fi atau Ethernet yang sama, di hotspot ponsel ini, dan lewat tethering USB. PC yang sudah tersambung akan terhubung kembali sendiri, bahkan setelah dimulai ulang atau berganti alamat IP.</string>
+    <string name="custom_artwork">Sampul animasi saya</string>
+    <string name="custom_artwork_subtitle">Video atau GIF dari perangkat ini</string>
+    <string name="custom_artwork_song">Pilih untuk lagu ini</string>
+    <string name="custom_artwork_album">Pilih untuk seluruh album</string>
+    <string name="custom_artwork_remove_song">Hapus dari lagu ini</string>
+    <string name="custom_artwork_remove_album">Hapus dari album</string>
+    <string name="custom_artwork_done">Sampul ditambahkan</string>
+    <string name="custom_lyrics">Lirik tersinkron saya</string>
+    <string name="custom_lyrics_subtitle">LRC atau TTML</string>
+    <string name="custom_lyrics_import">Impor file</string>
+    <string name="custom_lyrics_paste">Tempel lirik</string>
+    <string name="custom_lyrics_remove">Hapus lirik saya</string>
+    <string name="custom_lyrics_done">Lirik ditambahkan</string>
+    <string name="custom_added">Ditambahkan</string>
+    <string name="custom_paste_title">Tempel lirik tersinkron</string>
+    <string name="custom_paste_hint">[00:12.50] Baris pertama</string>
+    <string name="custom_paste_save">Simpan</string>
+    <string name="custom_importing">Mengimpor…</string>
+    <string name="custom_import_too_large">File terlalu besar</string>
+    <string name="custom_import_unsupported">Tidak dapat dibaca sebagai video atau GIF animasi</string>
+    <string name="custom_import_not_synced">Tidak ada stempel waktu. Lirik perlu waktu LRC atau TTML</string>
+    <string name="custom_import_failed">Impor gagal</string>
 </resources>

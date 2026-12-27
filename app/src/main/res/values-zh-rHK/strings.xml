@@ -1680,4 +1680,26 @@
     <string name="disable_artist_video_subtitle">在藝人頁面和首頁精選推薦中顯示靜態相片，而非循環影片</string>
     <string name="keep_screen_on">保持螢幕開啟</string>
     <string name="keep_screen_on_subtitle">開啟「正在播放」時保持螢幕開啟；裝置的螢幕逾時設定不變</string>
+    <string name="custom_artwork">我的動態封面</string>
+    <string name="custom_artwork_subtitle">此裝置中的影片或 GIF</string>
+    <string name="custom_artwork_song">用於這首歌曲</string>
+    <string name="custom_artwork_album">用於整張專輯</string>
+    <string name="custom_artwork_remove_song">從這首歌曲移除</string>
+    <string name="custom_artwork_remove_album">從專輯移除</string>
+    <string name="custom_artwork_done">已加入封面</string>
+    <string name="custom_lyrics">我的同步歌詞</string>
+    <string name="custom_lyrics_subtitle">LRC 或 TTML</string>
+    <string name="custom_lyrics_import">匯入檔案</string>
+    <string name="custom_lyrics_paste">貼上歌詞</string>
+    <string name="custom_lyrics_remove">移除我的歌詞</string>
+    <string name="custom_lyrics_done">已加入歌詞</string>
+    <string name="custom_added">已加入</string>
+    <string name="custom_paste_title">貼上同步歌詞</string>
+    <string name="custom_paste_hint">[00:12.50] 第一行</string>
+    <string name="custom_paste_save">儲存</string>
+    <string name="custom_importing">正在匯入…</string>
+    <string name="custom_import_too_large">檔案過大</string>
+    <string name="custom_import_unsupported">無法作為影片或動態 GIF 讀取</string>
+    <string name="custom_import_not_synced">找不到時間戳記。歌詞需要 LRC 或 TTML 時間資訊</string>
+    <string name="custom_import_failed">匯入失敗</string>
 </resources>

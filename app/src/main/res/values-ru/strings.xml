@@ -1782,4 +1782,26 @@
     <string name="connect_addon_already">%1$s уже есть</string>
     <string name="connect_addon_failed">Не удалось добавить %1$s</string>
     <string name="connect_footer">Работает в одной сети Wi-Fi или Ethernet, через точку доступа этого телефона и через USB-модем. Сопряжённый ПК переподключается сам, даже после перезагрузки или смены IP-адреса.</string>
+    <string name="custom_artwork">Моя анимированная обложка</string>
+    <string name="custom_artwork_subtitle">Видео или GIF с этого устройства</string>
+    <string name="custom_artwork_song">Выбрать для этого трека</string>
+    <string name="custom_artwork_album">Выбрать для всего альбома</string>
+    <string name="custom_artwork_remove_song">Убрать у этого трека</string>
+    <string name="custom_artwork_remove_album">Убрать у альбома</string>
+    <string name="custom_artwork_done">Обложка добавлена</string>
+    <string name="custom_lyrics">Мой синхронный текст</string>
+    <string name="custom_lyrics_subtitle">LRC или TTML</string>
+    <string name="custom_lyrics_import">Импортировать файл</string>
+    <string name="custom_lyrics_paste">Вставить текст</string>
+    <string name="custom_lyrics_remove">Удалить мой текст</string>
+    <string name="custom_lyrics_done">Текст добавлен</string>
+    <string name="custom_added">Добавлено</string>
+    <string name="custom_paste_title">Вставьте синхронный текст</string>
+    <string name="custom_paste_hint">[00:12.50] Первая строка</string>
+    <string name="custom_paste_save">Сохранить</string>
+    <string name="custom_importing">Импорт…</string>
+    <string name="custom_import_too_large">Файл слишком большой</string>
+    <string name="custom_import_unsupported">Не удалось прочитать как видео или анимированный GIF</string>
+    <string name="custom_import_not_synced">Метки времени не найдены. Нужен формат LRC или TTML</string>
+    <string name="custom_import_failed">Не удалось импортировать</string>
 </resources>

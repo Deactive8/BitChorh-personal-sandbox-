@@ -1790,4 +1790,26 @@
     <string name="connect_addon_already">%1$s już tu jest</string>
     <string name="connect_addon_failed">Nie udało się dodać %1$s</string>
     <string name="connect_footer">Działa w tej samej sieci Wi-Fi lub Ethernet, przez hotspot tego telefonu i przez udostępnianie internetu przez USB. Sparowany komputer łączy się ponownie sam, nawet po restarcie lub zmianie adresu IP.</string>
+    <string name="custom_artwork">Moja animowana okładka</string>
+    <string name="custom_artwork_subtitle">Film lub GIF z tego urządzenia</string>
+    <string name="custom_artwork_song">Wybierz dla tego utworu</string>
+    <string name="custom_artwork_album">Wybierz dla całego albumu</string>
+    <string name="custom_artwork_remove_song">Usuń z tego utworu</string>
+    <string name="custom_artwork_remove_album">Usuń z albumu</string>
+    <string name="custom_artwork_done">Dodano okładkę</string>
+    <string name="custom_lyrics">Mój zsynchronizowany tekst</string>
+    <string name="custom_lyrics_subtitle">LRC lub TTML</string>
+    <string name="custom_lyrics_import">Importuj plik</string>
+    <string name="custom_lyrics_paste">Wklej tekst</string>
+    <string name="custom_lyrics_remove">Usuń mój tekst</string>
+    <string name="custom_lyrics_done">Dodano tekst</string>
+    <string name="custom_added">Dodano</string>
+    <string name="custom_paste_title">Wklej zsynchronizowany tekst</string>
+    <string name="custom_paste_hint">[00:12.50] Pierwszy wers</string>
+    <string name="custom_paste_save">Zapisz</string>
+    <string name="custom_importing">Importowanie…</string>
+    <string name="custom_import_too_large">Plik jest za duży</string>
+    <string name="custom_import_unsupported">Nie można odczytać jako filmu ani animowanego GIF-a</string>
+    <string name="custom_import_not_synced">Brak znaczników czasu. Tekst wymaga formatu LRC lub TTML</string>
+    <string name="custom_import_failed">Import nieudany</string>
 </resources>

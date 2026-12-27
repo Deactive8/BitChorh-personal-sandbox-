@@ -1715,4 +1715,26 @@
     <string name="connect_addon_already">มี %1$s อยู่แล้ว</string>
     <string name="connect_addon_failed">เพิ่ม %1$s ไม่ได้</string>
     <string name="connect_footer">ใช้งานได้บนเครือข่าย Wi-Fi หรือ Ethernet เดียวกัน บนฮอตสปอตของโทรศัพท์เครื่องนี้ และผ่านการแชร์อินเทอร์เน็ตทาง USB PC ที่จับคู่แล้วจะเชื่อมต่อใหม่เอง แม้หลังรีสตาร์ตหรือเปลี่ยนที่อยู่ IP</string>
+    <string name="custom_artwork">อาร์ตเวิร์กเคลื่อนไหวของฉัน</string>
+    <string name="custom_artwork_subtitle">วิดีโอหรือ GIF จากอุปกรณ์นี้</string>
+    <string name="custom_artwork_song">เลือกสำหรับเพลงนี้</string>
+    <string name="custom_artwork_album">เลือกสำหรับทั้งอัลบั้ม</string>
+    <string name="custom_artwork_remove_song">นำออกจากเพลงนี้</string>
+    <string name="custom_artwork_remove_album">นำออกจากอัลบั้ม</string>
+    <string name="custom_artwork_done">เพิ่มอาร์ตเวิร์กแล้ว</string>
+    <string name="custom_lyrics">เนื้อเพลงซิงก์ของฉัน</string>
+    <string name="custom_lyrics_subtitle">LRC หรือ TTML</string>
+    <string name="custom_lyrics_import">นำเข้าไฟล์</string>
+    <string name="custom_lyrics_paste">วางเนื้อเพลง</string>
+    <string name="custom_lyrics_remove">ลบเนื้อเพลงของฉัน</string>
+    <string name="custom_lyrics_done">เพิ่มเนื้อเพลงแล้ว</string>
+    <string name="custom_added">เพิ่มแล้ว</string>
+    <string name="custom_paste_title">วางเนื้อเพลงแบบซิงก์</string>
+    <string name="custom_paste_hint">[00:12.50] บรรทัดแรก</string>
+    <string name="custom_paste_save">บันทึก</string>
+    <string name="custom_importing">กำลังนำเข้า…</string>
+    <string name="custom_import_too_large">ไฟล์ใหญ่เกินไป</string>
+    <string name="custom_import_unsupported">อ่านเป็นวิดีโอหรือ GIF เคลื่อนไหวไม่ได้</string>
+    <string name="custom_import_not_synced">ไม่พบการประทับเวลา เนื้อเพลงต้องมีเวลาแบบ LRC หรือ TTML</string>
+    <string name="custom_import_failed">นำเข้าไม่สำเร็จ</string>
 </resources>

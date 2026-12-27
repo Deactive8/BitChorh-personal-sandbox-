@@ -1715,4 +1715,26 @@
     <string name="connect_addon_already">%1$s ya está aquí</string>
     <string name="connect_addon_failed">No se pudo añadir %1$s</string>
     <string name="connect_footer">Funciona en la misma red Wi-Fi o Ethernet, en el punto de acceso de este teléfono y mediante anclaje por USB. Un PC vinculado se vuelve a conectar solo, incluso tras reiniciarse o cambiar de dirección IP.</string>
+    <string name="custom_artwork">Mi carátula animada</string>
+    <string name="custom_artwork_subtitle">Un vídeo o GIF de este dispositivo</string>
+    <string name="custom_artwork_song">Elegir para esta canción</string>
+    <string name="custom_artwork_album">Elegir para todo el álbum</string>
+    <string name="custom_artwork_remove_song">Quitar de esta canción</string>
+    <string name="custom_artwork_remove_album">Quitar del álbum</string>
+    <string name="custom_artwork_done">Carátula añadida</string>
+    <string name="custom_lyrics">Mi letra sincronizada</string>
+    <string name="custom_lyrics_subtitle">LRC o TTML</string>
+    <string name="custom_lyrics_import">Importar un archivo</string>
+    <string name="custom_lyrics_paste">Pegar letra</string>
+    <string name="custom_lyrics_remove">Quitar mi letra</string>
+    <string name="custom_lyrics_done">Letra añadida</string>
+    <string name="custom_added">Añadida</string>
+    <string name="custom_paste_title">Pegar letra sincronizada</string>
+    <string name="custom_paste_hint">[00:12.50] Primera línea</string>
+    <string name="custom_paste_save">Guardar</string>
+    <string name="custom_importing">Importando…</string>
+    <string name="custom_import_too_large">El archivo es demasiado grande</string>
+    <string name="custom_import_unsupported">No se pudo leer como vídeo o GIF animado</string>
+    <string name="custom_import_not_synced">No hay marcas de tiempo. La letra necesita tiempos LRC o TTML</string>
+    <string name="custom_import_failed">Error al importar</string>
 </resources>

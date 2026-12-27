@@ -1682,4 +1682,26 @@
     <string name="connect_addon_already">%1$s è già presente</string>
     <string name="connect_addon_failed">Impossibile aggiungere %1$s</string>
     <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
+    <string name="custom_artwork">La mia copertina animata</string>
+    <string name="custom_artwork_subtitle">Un video o una GIF da questo dispositivo</string>
+    <string name="custom_artwork_song">Scegli per questo brano</string>
+    <string name="custom_artwork_album">Scegli per tutto l\'album</string>
+    <string name="custom_artwork_remove_song">Rimuovi da questo brano</string>
+    <string name="custom_artwork_remove_album">Rimuovi dall\'album</string>
+    <string name="custom_artwork_done">Copertina aggiunta</string>
+    <string name="custom_lyrics">I miei testi sincronizzati</string>
+    <string name="custom_lyrics_subtitle">LRC o TTML</string>
+    <string name="custom_lyrics_import">Importa un file</string>
+    <string name="custom_lyrics_paste">Incolla il testo</string>
+    <string name="custom_lyrics_remove">Rimuovi il mio testo</string>
+    <string name="custom_lyrics_done">Testo aggiunto</string>
+    <string name="custom_added">Aggiunto</string>
+    <string name="custom_paste_title">Incolla testo sincronizzato</string>
+    <string name="custom_paste_hint">[00:12.50] Prima riga</string>
+    <string name="custom_paste_save">Salva</string>
+    <string name="custom_importing">Importazione…</string>
+    <string name="custom_import_too_large">Il file è troppo grande</string>
+    <string name="custom_import_unsupported">Impossibile leggerlo come video o GIF animata</string>
+    <string name="custom_import_not_synced">Nessun timestamp trovato. Il testo richiede i tempi LRC o TTML</string>
+    <string name="custom_import_failed">Importazione non riuscita</string>
 </resources>

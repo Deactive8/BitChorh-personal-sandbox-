@@ -1649,4 +1649,26 @@
     <string name="connect_addon_already">%1$s đã có ở đây</string>
     <string name="connect_addon_failed">Không thể thêm %1$s</string>
     <string name="connect_footer">Hoạt động trên cùng mạng Wi-Fi hoặc Ethernet, qua điểm phát sóng của điện thoại này và chia sẻ kết nối qua USB. Máy tính đã ghép đôi sẽ tự kết nối lại, kể cả sau khi khởi động lại hoặc đổi địa chỉ IP.</string>
+    <string name="custom_artwork">Ảnh bìa động của tôi</string>
+    <string name="custom_artwork_subtitle">Video hoặc GIF từ thiết bị này</string>
+    <string name="custom_artwork_song">Chọn cho bài hát này</string>
+    <string name="custom_artwork_album">Chọn cho cả album</string>
+    <string name="custom_artwork_remove_song">Gỡ khỏi bài hát này</string>
+    <string name="custom_artwork_remove_album">Gỡ khỏi album</string>
+    <string name="custom_artwork_done">Đã thêm ảnh bìa</string>
+    <string name="custom_lyrics">Lời đồng bộ của tôi</string>
+    <string name="custom_lyrics_subtitle">LRC hoặc TTML</string>
+    <string name="custom_lyrics_import">Nhập tệp</string>
+    <string name="custom_lyrics_paste">Dán lời bài hát</string>
+    <string name="custom_lyrics_remove">Xóa lời của tôi</string>
+    <string name="custom_lyrics_done">Đã thêm lời</string>
+    <string name="custom_added">Đã thêm</string>
+    <string name="custom_paste_title">Dán lời đồng bộ</string>
+    <string name="custom_paste_hint">[00:12.50] Dòng đầu tiên</string>
+    <string name="custom_paste_save">Lưu</string>
+    <string name="custom_importing">Đang nhập…</string>
+    <string name="custom_import_too_large">Tệp quá lớn</string>
+    <string name="custom_import_unsupported">Không đọc được dưới dạng video hoặc GIF động</string>
+    <string name="custom_import_not_synced">Không tìm thấy mốc thời gian. Lời cần định dạng LRC hoặc TTML</string>
+    <string name="custom_import_failed">Nhập thất bại</string>
 </resources>
