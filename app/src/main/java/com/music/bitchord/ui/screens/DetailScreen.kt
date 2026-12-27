@@ -144,6 +144,7 @@ import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
+import com.music.bitchord.data.custom.CustomMedia
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
@@ -503,7 +504,14 @@ fun DetailScreen(
     // which case the tracks themselves know who it is.
     val credit = page.headerLines(songs.size).first.ifBlank { songs.firstOrNull()?.artist.orEmpty() }
     var canvas by remember(page.browseId) { mutableStateOf<CanvasArtwork?>(null) }
-    LaunchedEffect(page.browseId, page.title, credit, canvasEnabled, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+    // The listener's own cover for this album shows whatever the settings say.
+    val customRevision by CustomMedia.artRevision.collectAsStateWithLifecycle()
+    val customCanvas = remember(page.browseId, page.title, credit, customRevision) {
+        if (page.type == BrowseType.ALBUM) CustomMedia.albumCanvas(page.title, credit, page.browseId) else null
+    }
+    LaunchedEffect(
+        page.browseId, page.title, credit, canvasEnabled, prioritizeSpotifyCanvas, disableSpotifyCanvas, customRevision,
+    ) {
         // An artist's clip is set below, by the lookup that finds it.
         if (isArtist) return@LaunchedEffect
         if (!canvasEnabled || page.type != BrowseType.ALBUM) {
@@ -514,6 +522,7 @@ fun DetailScreen(
         // can run twice. Keep a clip that is already playing if the second
         // pass comes back empty.
         if (disableSpotifyCanvas && canvas?.source == CanvasSource.SPOTIFY) canvas = null
+        if (canvas?.source == CanvasSource.CUSTOM) canvas = null
         canvas = CanvasRepository.canvasForAlbum(page.title, credit) ?: canvas
     }
     // An artist's clip comes with the same Apple lookup as its photograph.
@@ -521,7 +530,9 @@ fun DetailScreen(
     LaunchedEffect(artistVideo, canvasEnabled, disableArtistVideo) {
         if (isArtist) canvas = artistVideo?.takeIf { canvasEnabled && !disableArtistVideo }?.let { CanvasArtwork(url = it) }
     }
-    val visibleCanvas = canvas?.takeIf { !disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY }
+    val visibleCanvas = customCanvas ?: canvas?.takeIf {
+        it.source != CanvasSource.CUSTOM && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY)
+    }
 
     // Opening the search carries the page up to it, so the field lands just
     // clear of the frosted bar with the tracks under it rather than at the foot

@@ -172,6 +172,8 @@ import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.ui.AddonBlockedAlert
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.ThemeMode
+import com.music.bitchord.ui.components.customMediaMenu
+import com.music.bitchord.ui.components.rememberCustomMediaActions
 import com.music.bitchord.ui.components.AccountProfileSelector
 import com.music.bitchord.ui.components.DacVolumeHud
 import com.music.bitchord.ui.components.DacVolumeKeys
@@ -396,6 +398,7 @@ import com.music.bitchord.ui.replay.rememberReplayState
 import com.music.bitchord.ui.theme.BitChordTheme
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.data.canvas.AppleArtistArtRepository
+import com.music.bitchord.data.custom.CustomMedia
 import com.music.bitchord.data.canvas.keyColors
 import com.music.bitchord.ui.theme.SystemBarIcons
 import com.music.bitchord.ui.utils.guardSheetFromContentTouches
@@ -746,6 +749,8 @@ private fun BitChordApp(
     var showSpotifyLogin by remember { mutableStateOf(false) }
     var discordDialog by remember { mutableStateOf<DiscordDialog?>(null) }
     var songActions by remember { mutableStateOf<Song?>(null) }
+    // Here rather than in the menu, which closes before its picker answers.
+    val customMediaActions = rememberCustomMediaActions()
     var showLyricsOffset by remember { mutableStateOf(false) }
     /**
      * Whether the track menu that is up was opened from the player.
@@ -1281,9 +1286,10 @@ private fun BitChordApp(
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val lyricsSourceOrder by AppSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val prioritizeSyllableSync by AppSettings.prioritizeSyllableSync.collectAsStateWithLifecycle()
+    val customLyricsRevision by CustomMedia.lyricsRevision.collectAsStateWithLifecycle()
     LaunchedEffect(
         player.song?.videoId, player.durationMs, syncedLyricsEnabled, lyricsSources,
-        lyricsSourceOrder, prioritizeSyllableSync,
+        lyricsSourceOrder, prioritizeSyllableSync, customLyricsRevision,
     ) {
         player.song?.let {
             viewModel.loadLyrics(
@@ -4981,6 +4987,11 @@ private fun BitChordApp(
                             ).show()
                         }
                     }
+                } else {
+                    null
+                },
+                customMedia = if (fromPlayer && !fromQueue) {
+                    customMediaMenu(song, customMediaActions) { songActions = null }
                 } else {
                     null
                 },

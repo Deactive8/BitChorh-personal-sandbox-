@@ -1619,4 +1619,26 @@
     <string name="connect_addon_already">%1$s is already here</string>
     <string name="connect_addon_failed">Couldn\'t add %1$s</string>
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
+    <string name="custom_artwork">My animated artwork</string>
+    <string name="custom_artwork_subtitle">A video or GIF from this device</string>
+    <string name="custom_artwork_song">Choose for this song</string>
+    <string name="custom_artwork_album">Choose for the whole album</string>
+    <string name="custom_artwork_remove_song">Remove from this song</string>
+    <string name="custom_artwork_remove_album">Remove from the album</string>
+    <string name="custom_artwork_done">Artwork added</string>
+    <string name="custom_lyrics">My synced lyrics</string>
+    <string name="custom_lyrics_subtitle">LRC or TTML</string>
+    <string name="custom_lyrics_import">Import a file</string>
+    <string name="custom_lyrics_paste">Paste lyrics</string>
+    <string name="custom_lyrics_remove">Remove my lyrics</string>
+    <string name="custom_lyrics_done">Lyrics added</string>
+    <string name="custom_added">Added</string>
+    <string name="custom_paste_title">Paste synced lyrics</string>
+    <string name="custom_paste_hint">[00:12.50] First line</string>
+    <string name="custom_paste_save">Save</string>
+    <string name="custom_importing">Importing…</string>
+    <string name="custom_import_too_large">That file is too large</string>
+    <string name="custom_import_unsupported">Couldn\'t read that as a video or animated GIF</string>
+    <string name="custom_import_not_synced">No timestamps found. Lyrics need LRC or TTML timing</string>
+    <string name="custom_import_failed">Import failed</string>
 </resources>

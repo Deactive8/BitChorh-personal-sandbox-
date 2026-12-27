@@ -194,7 +194,10 @@ fun SongActionsMenu(
     resolvingLinks: Boolean = false,
     /** Queue rows already belong to the queue, so hide its insertion actions. */
     fromQueue: Boolean = false,
+    /** The listener's own cover and lyrics for this track; the player's menu only. */
+    customMedia: CustomMediaMenu? = null,
 ) {
+    var customPage by remember(song.videoId) { mutableStateOf<CustomPage?>(null) }
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
     // A menu has no pages to swap, so Song Info opens as a dialog.
@@ -399,7 +402,9 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null ||
+            customMedia != null
+        ) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -430,6 +435,23 @@ fun SongActionsMenu(
                     onClick = it,
                 )
             }
+            customMedia?.let { custom ->
+                ActionRow(
+                    icon = SfIcons.Video,
+                    label = stringResource(R.string.custom_artwork),
+                    value = stringResource(R.string.custom_added)
+                        .takeIf { custom.hasSongArtwork || custom.hasAlbumArtwork },
+                    accent = palette.accent,
+                ) { customPage = CustomPage.ARTWORK }
+                custom.lyrics?.let { lyrics ->
+                    ActionRow(
+                        icon = SfIcons.MusicNote,
+                        label = stringResource(R.string.custom_lyrics),
+                        value = stringResource(R.string.custom_added).takeIf { lyrics.hasLyrics },
+                        accent = palette.accent,
+                    ) { customPage = CustomPage.LYRICS }
+                }
+            }
             // Last: the one row here nobody reaches for by accident.
             onCopyLog?.let {
                 ActionRow(SfIcons.Bug, stringResource(R.string.copy_log), accent = palette.accent, onClick = it)
@@ -443,8 +465,69 @@ fun SongActionsMenu(
             // the picker in place.
             if (pickingSleepTimer) {
                 SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
+            } else if (customPage != null && customMedia != null) {
+                CustomMediaPage(customPage!!, customMedia, palette) { customPage = null }
             } else {
                 rows()
+            }
+        }
+    }
+}
+
+/** What the player's menu offers for the listener's own cover and lyrics. */
+class CustomMediaMenu(
+    val hasSongArtwork: Boolean,
+    val hasAlbumArtwork: Boolean,
+    val onPickSongArtwork: () -> Unit,
+    /** Null when the track names no album to file a cover under. */
+    val onPickAlbumArtwork: (() -> Unit)?,
+    val onRemoveSongArtwork: () -> Unit,
+    val onRemoveAlbumArtwork: () -> Unit,
+    /** Null while synced lyrics are switched off. */
+    val lyrics: CustomLyricsMenu?,
+)
+
+class CustomLyricsMenu(
+    val hasLyrics: Boolean,
+    val onImport: () -> Unit,
+    val onPaste: () -> Unit,
+    val onRemove: () -> Unit,
+)
+
+private enum class CustomPage { ARTWORK, LYRICS }
+
+/** A sub-page of the menu, like the sleep timer's. */
+@Composable
+private fun CustomMediaPage(page: CustomPage, custom: CustomMediaMenu, palette: ArtworkPalette, onBack: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        SleepTimerHeader(
+            title = stringResource(
+                if (page == CustomPage.ARTWORK) R.string.custom_artwork else R.string.custom_lyrics,
+            ),
+            subtitle = stringResource(
+                if (page == CustomPage.ARTWORK) R.string.custom_artwork_subtitle else R.string.custom_lyrics_subtitle,
+            ),
+            onBack = onBack,
+        )
+        HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+        @Composable
+        fun row(icon: ImageVector, label: Int, onClick: () -> Unit) =
+            ActionRow(icon, stringResource(label), accent = palette.accent, onClick = onClick)
+
+        if (page == CustomPage.ARTWORK) {
+            row(SfIcons.Upload, R.string.custom_artwork_song, custom.onPickSongArtwork)
+            custom.onPickAlbumArtwork?.let { row(SfIcons.Album, R.string.custom_artwork_album, it) }
+            if (custom.hasSongArtwork) {
+                row(SfIcons.Trash, R.string.custom_artwork_remove_song, custom.onRemoveSongArtwork)
+            }
+            if (custom.hasAlbumArtwork) {
+                row(SfIcons.Trash, R.string.custom_artwork_remove_album, custom.onRemoveAlbumArtwork)
+            }
+        } else {
+            custom.lyrics?.let { lyrics ->
+                row(SfIcons.Upload, R.string.custom_lyrics_import, lyrics.onImport)
+                row(SfIcons.MusicNote, R.string.custom_lyrics_paste, lyrics.onPaste)
+                if (lyrics.hasLyrics) row(SfIcons.Trash, R.string.custom_lyrics_remove, lyrics.onRemove)
             }
         }
     }

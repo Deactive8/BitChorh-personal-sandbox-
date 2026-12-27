@@ -18,6 +18,7 @@ import androidx.media3.session.SessionToken
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.R
 import com.music.bitchord.data.LikeState
+import com.music.bitchord.data.custom.CustomMedia
 import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -268,6 +269,13 @@ object LanConnect {
      */
     private suspend fun answerLyrics(from: String, request: LyricsRequest) {
         if (!isPortable(request.id)) return
+        // The listener's own lyrics for the track are the answer the computer should get too.
+        CustomMedia.lyricsFor(request.id, request.title, request.artist)?.let { lines ->
+            sessions[from]?.send(
+                LyricsAnswer(id = request.id, found = true, label = "Your lyrics", lines = lines.map { it.toWire() }),
+            )
+            return
+        }
         val result = runCatching {
             LyricsRepository.recent(request.id)?.let { pending -> runCatching { pending.await() }.getOrNull() }
                 ?: LyricsRepository.lyrics(

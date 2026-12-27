@@ -3,6 +3,7 @@ package com.music.bitchord.data.canvas
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.custom.CustomMedia
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,8 @@ object CanvasRepository {
     /**
      * The canvas for [song], or null when there isn't one. Never throws.
      *
+     * A file the listener chose themselves answers before anything else.
+     *
      * A local file with no catalogue identity (no [Song.videoId]) is answered
      * as a miss without a request — there is nothing to search on.  Downloaded
      * tracks carry a videoId and full metadata, so they get the same canvas
@@ -74,6 +77,7 @@ object CanvasRepository {
      * ([NowPlayingScreen], which checks [AppSettings.canvasOverCellular]).
      */
     suspend fun canvasFor(song: Song): CanvasArtwork? {
+        CustomMedia.canvasFor(song)?.let { return it }
         // Only skip when there is no catalogue identity to search on.
         if (song.videoId.isBlank() && (song.localUri != null || song.localPath != null)) return null
 
@@ -127,7 +131,8 @@ object CanvasRepository {
         val title = song.title.cleaned()
         val artist = song.artist.cleaned()
         if (title.isBlank() || artist.isBlank()) {
-            return@coroutineScope playing?.let { mapOf(it.source to it) }.orEmpty()
+            val offered = playing?.source?.takeIf { it != CanvasSource.CUSTOM } ?: CanvasSource.OTHER
+            return@coroutineScope playing?.let { mapOf(offered to it) }.orEmpty()
         }
         val album = song.albumName ?: playing?.album
         fun CanvasArtwork?.ok() = this?.takeIf { it.matches(title, artist, album) }
@@ -143,7 +148,10 @@ object CanvasRepository {
             }
         }
         buildMap {
-            if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
+            // The listener's own clip is offered under the same plain "Canvas".
+            if (playing != null && (playing.source == CanvasSource.OTHER || playing.source == CanvasSource.CUSTOM)) {
+                put(CanvasSource.OTHER, playing)
+            }
             apple.await()?.let { put(CanvasSource.APPLE, it) }
             spotify.await()?.let { put(CanvasSource.SPOTIFY, it) }
         }
@@ -157,6 +165,7 @@ object CanvasRepository {
      * through the settling delay again to arrive back at the same clip.
      */
     fun cached(song: Song): CanvasArtwork? {
+        CustomMedia.canvasFor(song)?.let { return it }
         val key = cacheKey(
             base = "song|${song.videoId}",
             spotifyFirst = AppSettings.effectivePrioritizeSpotifyCanvas.value,
@@ -175,6 +184,7 @@ object CanvasRepository {
      * the right edition.
      */
     suspend fun canvasForAlbum(album: String, artist: String): CanvasArtwork? {
+        CustomMedia.albumCanvas(album, artist)?.let { return it }
         val name = album.cleaned()
         val credit = artist.cleaned()
         if (name.isBlank() || credit.isBlank()) return null

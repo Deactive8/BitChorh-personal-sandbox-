@@ -59,7 +59,17 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // clean; the same-titled-impostor case is guarded where the clip is
     // adopted, by [CanvasArtwork.matches].
     var canvas by remember(song.title, song.artist) { mutableStateOf<CanvasArtwork?>(null) }
-    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+    // The listener's own file. Kept apart from the looked-up clip: it uses no
+    // data, so none of the settings above hold it back, and removing it must
+    // take it off screen at once.
+    val host = PlayerPlatform.host
+    val customRevision by host.customCanvasRevision.collectAsStateWithLifecycle()
+    val custom = remember(song.videoId, song.title, song.artist, song.albumName, song.albumId, customRevision) {
+        host.customCanvas(song)
+    }
+    LaunchedEffect(
+        song.videoId, song.albumName, canvasAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas, customRevision,
+    ) {
         if (!canvasAllowedNow) {
             canvas = null
             return@LaunchedEffect
@@ -74,6 +84,7 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         // clip from being a different song's that happens to share a title.
         canvas = PlayerPlatform.host.cachedCanvas(song)
             ?: canvas?.takeIf {
+                it.source != CanvasSource.CUSTOM &&
                 (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
                     it.matches(song.title, song.artist, song.albumName)
             }
@@ -90,7 +101,10 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
     }
 
-    return canvas?.takeIf { canvasAllowedNow && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) }
+    return custom ?: canvas?.takeIf {
+        canvasAllowedNow && it.source != CanvasSource.CUSTOM &&
+            (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY)
+    }
 }
 
 /**

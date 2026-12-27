@@ -22,6 +22,8 @@ import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+private val NoCustomCanvas: StateFlow<Int> = MutableStateFlow(0)
+
 /**
  * Everything the player takes from the application it is drawn in.
  *
@@ -58,6 +60,12 @@ interface PlayerHost {
 
     /** Looks a Canvas up for [song]; null is the normal answer. */
     suspend fun canvasFor(song: Song): CanvasArtwork?
+
+    /** The listener's own cover for [song], where the platform keeps any. */
+    fun customCanvas(song: Song): CanvasArtwork? = null
+
+    /** Changes when [customCanvas] might answer differently. */
+    val customCanvasRevision: StateFlow<Int> get() = NoCustomCanvas
 
     /**
      * Where [song]'s best part starts, in ms: the stretch listeners replay most,
