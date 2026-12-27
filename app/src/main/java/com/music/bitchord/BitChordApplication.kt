@@ -65,13 +65,13 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 
-    @OptIn(UnstableApi::class)
-    @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)
         CrashRecorder.install(base)
     }
 
+    @OptIn(UnstableApi::class)
+    @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
         // The player is drawn by the shared UI module; this is what it reads
