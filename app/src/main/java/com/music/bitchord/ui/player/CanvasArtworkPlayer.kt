@@ -959,8 +959,11 @@ private class MirrorReflection {
             recording.restore()
             recording.save()
             recording.clipRect(0f, end, w.toFloat(), h.toFloat())
-            recording.translate(0f, end * 2f)
-            recording.scale(1f, -1f)
+            // Stretched where the room below is deeper than the picture, and
+            // run a little past the foot so the blur has something to take.
+            val stretch = maxOf(1f, (h - end + radius * 2f) / end)
+            recording.translate(0f, end * (1f + stretch))
+            recording.scale(1f, -stretch)
             picture(recording)
             recording.restore()
         } finally {
