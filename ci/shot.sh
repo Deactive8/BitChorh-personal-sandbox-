@@ -15,5 +15,5 @@ for spec in square:1.0 tall:1.7778; do
   adb shell am force-stop $P
 done
 adb logcat -d -b crash | head -30
-convert shot1.png shot2.png shot3.png shot4.png +append -resize x800 -quality 70 all.jpg
+pip install -q pillow 2>&1 | tail -1; python3 ci/join.py
 echo "B64BEGIN"; base64 -w 200 all.jpg; echo "B64END"
