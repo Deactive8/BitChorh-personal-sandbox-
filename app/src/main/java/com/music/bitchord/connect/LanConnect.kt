@@ -52,8 +52,11 @@ import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
 import java.security.interfaces.ECPublicKey
 import java.util.concurrent.ConcurrentHashMap
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -390,7 +393,10 @@ object LanConnect {
         scope.launch {
             val started = listOf(ConnectProtocol.DEFAULT_PORT, 0).firstNotNullOfOrNull { candidate ->
                 runCatching {
-                    embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
+                    // CIO binds in the background, where a taken port can't be
+                    // caught, so it is tried here first.
+                    if (candidate != 0) ServerSocket().use { it.bind(InetSocketAddress("0.0.0.0", candidate)) }
+                    embeddedServer(CIO, port = candidate, host = "0.0.0.0", parentCoroutineContext = serverContext()) {
                         install(WebSockets) {
                             pingPeriod = 10.seconds
                             timeout = 25.seconds
@@ -417,6 +423,10 @@ object LanConnect {
             withContext(Dispatchers.Main) { registerNsd() }
         }
     }
+
+    /** Keeps a failure inside the server from taking the app down with it. */
+    private fun serverContext() =
+        SupervisorJob() + CoroutineExceptionHandler { _, e -> Log.w(TAG, "server failed: ${e.message}") }
 
     private fun stop() {
         _enabled.value = false
