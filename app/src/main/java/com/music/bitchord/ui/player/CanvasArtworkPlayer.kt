@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RenderEffect
+import android.graphics.RenderNode
 import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.os.Build
@@ -226,6 +227,8 @@ internal fun AndroidCanvasArtworkPlayer(
     onStillCaptured: (ImageBitmap?, Long) -> Unit = { _, _ -> },
     onResumed: () -> Unit = {},
     nowPlaying: Boolean = false,
+    /** See [CanvasArtworkPlayer]'s parameter of the same name. */
+    reflect: Boolean = false,
 ) {
     val context = LocalContext.current
 
@@ -578,6 +581,9 @@ internal fun AndroidCanvasArtworkPlayer(
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
                         delegate?.onSurfaceTextureUpdated(surface)
+                        // The reflection is recorded by the frame, so it has to
+                        // be told there is something new to record.
+                        (parent as? FadingBottomFrame)?.takeIf { it.mirrorLine > 0f }?.invalidate()
                         if (!confirmTextureFrame(surface) && nowPlaying && !rendered && owned?.closed != true) {
                             pendingTextureFrame = surface
                         }
@@ -585,6 +591,13 @@ internal fun AndroidCanvasArtworkPlayer(
                 }
             }
             textureView = texture
+            // The crop depends on the view's size, which changes when the
+            // picture makes room for its reflection.
+            texture.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                    texture.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop)
+                }
+            }
             // Wrapped on every API level so there is one view tree to reason
             // about: below API 31 the frame is what draws [bottomFade], and
             // above it the frame is just a box around the texture.
@@ -621,9 +634,21 @@ internal fun AndroidCanvasArtworkPlayer(
             if (applied.transformDiffers(clipAspect, contentMode, alignPortraitTop, view.width, view.height)) {
                 view.applyContentTransform(clipAspect, contentMode, alignPortraitTop)
             }
+            val line = if (reflect) bottomFadeEndPx ?: 0f else 0f
+            // A portrait clip already fills the player and ends partway down.
+            // Any other is cropped to the picture's height, leaving the rest free.
+            val portrait = contentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect > 0f && clipAspect < 1f
+            val pictureHeight = if (line > 0f && !portrait) line.roundToInt() else ViewGroup.LayoutParams.MATCH_PARENT
+            if (view.layoutParams.height != pictureHeight) {
+                view.layoutParams = view.layoutParams.apply { height = pictureHeight }
+            }
+            val reflecting = line > 0f && line < bounds.height - 1
+            frame.mirrorLine = if (reflecting) line else 0f
+            // The reflection takes over from the fade into the backdrop.
+            val fade = if (reflecting) 0f else bottomFade
             val masked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val fadeChanged = applied.fadeDiffers(bottomFade, bounds, bottomFadeEndPx)
-                if (fadeChanged) frame.updateBottomFade(bottomFade, bounds, bottomFadeEndPx)
+                val fadeChanged = applied.fadeDiffers(fade, bounds, bottomFadeEndPx)
+                if (fadeChanged) frame.updateBottomFade(fade, bounds, bottomFadeEndPx)
                 val generation = organicReveal?.generation?.takeIf {
                     organicReveal.allowSpatialMask && nowPlaying && visibility > 0f &&
                         reducedMotion?.value != true && systemMotion?.scaleFactor != 0f
@@ -635,7 +660,7 @@ internal fun AndroidCanvasArtworkPlayer(
                     false
                 }
             } else {
-                frame.fadeFraction = bottomFade
+                frame.fadeFraction = fade
                 frame.fadeEndPx = bottomFadeEndPx
                 false
             }
@@ -647,6 +672,10 @@ internal fun AndroidCanvasArtworkPlayer(
                 else -> visibility * progress
             }
             if (nowPlaying) frame.setTextureOpacity(view, opacity) else view.alpha = opacity
+            if (reflecting) {
+                frame.mirrorOpacity = opacity
+                frame.invalidate()
+            }
         },
         modifier = modifier.onSizeChanged { bounds = it },
     )
@@ -901,9 +930,100 @@ private class AppliedLook {
     }
 }
 
+/**
+ * The clip carried on below itself: upside down, blurred and slightly shaded,
+ * with the blur easing in over the last of the picture so there is no seam.
+ *
+ * It redraws the clip's own view, so it is always on the same frame and needs
+ * no second decoder.
+ */
+@RequiresApi(Build.VERSION_CODES.S)
+private class MirrorReflection {
+    private val node = RenderNode("canvasReflection")
+    private val shade = Paint()
+    private var width = 0
+    private var height = 0
+    private var line = 0f
+    private var blend = 0f
+    private var radius = 0f
+
+    fun draw(canvas: Canvas, w: Int, h: Int, end: Float, opacity: Float, picture: (Canvas) -> Unit) {
+        if (w <= 0 || end >= h - 1 || opacity <= 0f) return
+        if (w != width || h != height || end != line) resize(w, h, end)
+        val recording = node.beginRecording()
+        try {
+            // The picture's own foot, to blur into what follows.
+            recording.save()
+            recording.clipRect(0f, end - blend - radius * 2f, w.toFloat(), end)
+            picture(recording)
+            recording.restore()
+            recording.save()
+            recording.clipRect(0f, end, w.toFloat(), h.toFloat())
+            recording.translate(0f, end * 2f)
+            recording.scale(1f, -1f)
+            picture(recording)
+            recording.restore()
+        } finally {
+            node.endRecording()
+        }
+        canvas.drawRenderNode(node)
+        shade.alpha = (255 * opacity.coerceIn(0f, 1f)).roundToInt()
+        canvas.drawRect(0f, end, w.toFloat(), h.toFloat(), shade)
+    }
+
+    private fun resize(w: Int, h: Int, end: Float) {
+        width = w
+        height = h
+        line = end
+        blend = minOf(end * 0.12f, h * 0.08f)
+        radius = w * 0.03f
+        node.setPosition(0, 0, w, h)
+        val mask = LinearGradient(
+            0f, end - blend, 0f, end,
+            android.graphics.Color.TRANSPARENT, android.graphics.Color.BLACK,
+            Shader.TileMode.CLAMP,
+        )
+        node.setRenderEffect(
+            RenderEffect.createBlendModeEffect(
+                RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP),
+                RenderEffect.createShaderEffect(mask),
+                BlendMode.DST_IN,
+            ),
+        )
+        // Darkens toward the foot, where the controls sit.
+        shade.shader = LinearGradient(
+            0f, end, 0f, h.toFloat(),
+            android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(0.45f, 0f, 0f, 0f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+}
+
 private class FadingBottomFrame(context: Context) : FrameLayout(context) {
     /** See [AppliedLook]. */
     val applied = AppliedLook()
+
+    /** Where the picture ends and its reflection starts, in pixels; 0 for none. */
+    var mirrorLine = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    var mirrorOpacity = 0f
+    private var mirror: MirrorReflection? = null
+
+    override fun dispatchDraw(canvas: Canvas) {
+        drawPicture(canvas)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mirrorLine > 0f &&
+            canvas.isHardwareAccelerated && childCount > 0
+        ) {
+            val reflection = mirror ?: MirrorReflection().also { mirror = it }
+            reflection.draw(canvas, width, height, mirrorLine, mirrorOpacity) { target ->
+                drawChild(target, getChildAt(0), drawingTime)
+            }
+        }
+    }
     private var bottomShader: LinearGradient? = null
     var bottomEffect: RenderEffect? = null
         private set
@@ -1054,7 +1174,7 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
         gradient = null
     }
 
-    override fun dispatchDraw(canvas: Canvas) {
+    private fun drawPicture(canvas: Canvas) {
         val fade = fadeFraction
         val endY = fadeEndPx?.coerceIn(0f, height.toFloat()) ?: height.toFloat()
         if (fade <= 0.001f || endY <= 0f) {
@@ -1172,6 +1292,7 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
         onCoverChanged = spec.onCoverChanged,
         bottomFade = spec.bottomFade,
         bottomFadeEndPx = spec.bottomFadeEndPx,
+        reflect = spec.reflect,
         pausedForTransition = spec.pausedForTransition,
         resumeDelayMs = spec.resumeDelayMs,
         startPositionMs = spec.startPositionMs,

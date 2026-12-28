@@ -2908,6 +2908,8 @@ fun NowPlayingScreen(
                         val fullscreen = fullCanvasWindow && clip.source == CanvasSource.SPOTIFY
                         val portrait = !fullscreen && slotAspect > 0f && slotAspect < 1f
                         val bottom = if (portrait) canvasBottom(slotAspect) else 0.dp
+                        val reflect = PlayerPlatform.host.reflectsCanvas && !fullscreen && heroMode &&
+                            !tabletArtworkBackdrop
 
                         CanvasArtworkPlayer(
                             canvas = clip,
@@ -3033,11 +3035,14 @@ fun NowPlayingScreen(
                                 else -> HERO_FADE_FRACTION
                             },
                             bottomFadeEndPx = if (portrait) with(density) { bottom.toPx() }
+                                else if (reflect) with(density) { heroHeight.toPx() }
                                 else null,
+                            reflect = reflect,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .then(
-                                    if (fullscreen || portrait) Modifier.fillMaxSize()
+                                    // A reflection needs the room below the picture too.
+                                    if (fullscreen || portrait || reflect) Modifier.fillMaxSize()
                                     else Modifier.fillMaxWidth().height(heroHeight),
                                 )
                                 .hazeSource(playerHaze),

@@ -61,6 +61,9 @@ interface PlayerHost {
     /** Looks a Canvas up for [song]; null is the normal answer. */
     suspend fun canvasFor(song: Song): CanvasArtwork?
 
+    /** Whether this platform can reflect a clip below itself — see [CanvasVideoSpec.reflect]. */
+    val reflectsCanvas: Boolean get() = false
+
     /** The listener's own cover for [song], where the platform keeps any. */
     fun customCanvas(song: Song): CanvasArtwork? = null
 
@@ -485,6 +488,7 @@ class CanvasVideoSpec(
     val onResumed: () -> Unit,
     val nowPlaying: Boolean = false,
     val organicReveal: CanvasOrganicReveal? = null,
+    val reflect: Boolean = false,
 )
 
 /** Audio-clock coverage, independent of the video slot's presentation alpha. */
@@ -546,6 +550,11 @@ fun CanvasArtworkPlayer(
     nowPlaying: Boolean = false,
     /** Optional spatial reveal for a compatible incoming slot. */
     organicReveal: CanvasOrganicReveal? = null,
+    /**
+     * Carries the picture on below [bottomFadeEndPx] as a blurred, upside-down
+     * reflection of itself. Only where [PlayerHost.reflectsCanvas].
+     */
+    reflect: Boolean = false,
 ) {
     PlayerPlatform.host.CanvasVideo(
         CanvasVideoSpec(
@@ -572,6 +581,7 @@ fun CanvasArtworkPlayer(
             onResumed = onResumed,
             nowPlaying = nowPlaying,
             organicReveal = organicReveal,
+            reflect = reflect,
         ),
         modifier,
     )
