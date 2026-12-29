@@ -539,6 +539,8 @@ internal fun BestPartPill(
      * paying for a second live blur nobody can see.
      */
     overlayOpen: () -> Boolean = { false },
+    /** Black lettering, for a pill over light artwork. */
+    darkInk: Boolean = false,
 ) {
     val enabled by PlayerSettings.showBestPart.collectAsStateWithLifecycle()
     if (!enabled) return
@@ -611,7 +613,7 @@ internal fun BestPartPill(
                 Icon(
                     imageVector = BitChordIcons.MusicNote,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = if (darkInk) Color.Black else Color.White,
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(6.dp))
@@ -619,7 +621,7 @@ internal fun BestPartPill(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.W700,
-                    color = Color.White,
+                    color = if (darkInk) Color.Black else Color.White,
                     maxLines = 1,
                 )
             }

@@ -64,6 +64,18 @@ interface PlayerHost {
     /** Whether this platform can reflect a clip below itself — see [CanvasVideoSpec.reflect]. */
     val reflectsCanvas: Boolean get() = false
 
+    /**
+     * The same reflection under a still [image] whose picture ends [line] pixels
+     * down. Both are read at draw time.
+     */
+    @Composable
+    fun StillReflection(
+        image: () -> ImageBitmap?,
+        line: () -> Float,
+        shaded: Boolean,
+        modifier: Modifier,
+    ) = Unit
+
     /** The listener's own cover for [song], where the platform keeps any. */
     fun customCanvas(song: Song): CanvasArtwork? = null
 
@@ -489,6 +501,7 @@ class CanvasVideoSpec(
     val nowPlaying: Boolean = false,
     val organicReveal: CanvasOrganicReveal? = null,
     val reflect: Boolean = false,
+    val shadeReflection: Boolean = true,
 )
 
 /** Audio-clock coverage, independent of the video slot's presentation alpha. */
@@ -555,6 +568,8 @@ fun CanvasArtworkPlayer(
      * reflection of itself. Only where [PlayerHost.reflectsCanvas].
      */
     reflect: Boolean = false,
+    /** Darkens the reflection toward its foot, for white controls over it. */
+    shadeReflection: Boolean = true,
 ) {
     PlayerPlatform.host.CanvasVideo(
         CanvasVideoSpec(
@@ -582,6 +597,7 @@ fun CanvasArtworkPlayer(
             nowPlaying = nowPlaying,
             organicReveal = organicReveal,
             reflect = reflect,
+            shadeReflection = shadeReflection,
         ),
         modifier,
     )

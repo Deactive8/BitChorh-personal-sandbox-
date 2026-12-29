@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
@@ -44,6 +45,10 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Canvas as ComposeCanvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -229,6 +234,7 @@ internal fun AndroidCanvasArtworkPlayer(
     nowPlaying: Boolean = false,
     /** See [CanvasArtworkPlayer]'s parameter of the same name. */
     reflect: Boolean = false,
+    shadeReflection: Boolean = true,
 ) {
     val context = LocalContext.current
 
@@ -644,6 +650,7 @@ internal fun AndroidCanvasArtworkPlayer(
             }
             val reflecting = line > 0f && line < bounds.height - 1
             frame.mirrorLine = if (reflecting) line else 0f
+            frame.mirrorShaded = shadeReflection
             // The reflection takes over from the fade into the backdrop.
             val fade = if (reflecting) 0f else bottomFade
             val masked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -947,7 +954,15 @@ private class MirrorReflection {
     private var blend = 0f
     private var radius = 0f
 
-    fun draw(canvas: Canvas, w: Int, h: Int, end: Float, opacity: Float, picture: (Canvas) -> Unit) {
+    fun draw(
+        canvas: Canvas,
+        w: Int,
+        h: Int,
+        end: Float,
+        opacity: Float,
+        shaded: Boolean,
+        picture: (Canvas) -> Unit,
+    ) {
         if (w <= 0 || end >= h - 1 || opacity <= 0f) return
         if (w != width || h != height || end != line) resize(w, h, end)
         val recording = node.beginRecording()
@@ -970,6 +985,7 @@ private class MirrorReflection {
             node.endRecording()
         }
         canvas.drawRenderNode(node)
+        if (!shaded) return
         shade.alpha = (255 * opacity.coerceIn(0f, 1f)).roundToInt()
         canvas.drawRect(0f, end, w.toFloat(), h.toFloat(), shade)
     }
@@ -979,7 +995,7 @@ private class MirrorReflection {
         height = h
         line = end
         blend = minOf(end * 0.12f, h * 0.08f)
-        radius = w * 0.03f
+        radius = w * 0.0315f
         node.setPosition(0, 0, w, h)
         val mask = LinearGradient(
             0f, end - blend, 0f, end,
@@ -1002,6 +1018,42 @@ private class MirrorReflection {
     }
 }
 
+/**
+ * The reflection under a still of the clip, for while the still stands in for
+ * it (the collapse into the lyrics or the queue, and the way back).
+ */
+@Composable
+internal fun AndroidStillReflection(
+    image: () -> ImageBitmap?,
+    line: () -> Float,
+    shaded: Boolean,
+    modifier: Modifier,
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val mirror = remember { MirrorReflection() }
+    val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+    ComposeCanvas(modifier) {
+        val bitmap = image()?.asAndroidBitmap() ?: return@ComposeCanvas
+        val end = line()
+        if (end <= 0f || bitmap.width <= 0 || bitmap.height <= 0) return@ComposeCanvas
+        drawIntoCanvas { target ->
+            val canvas = target.nativeCanvas
+            if (!canvas.isHardwareAccelerated) return@drawIntoCanvas
+            // Cropped about the centre, as the clip fills its own frame.
+            val scale = maxOf(size.width / bitmap.width, end / bitmap.height)
+            val left = (size.width - bitmap.width * scale) / 2f
+            val top = (end - bitmap.height * scale) / 2f
+            val picture = RectF(left, top, left + bitmap.width * scale, top + bitmap.height * scale)
+            mirror.draw(canvas, size.width.roundToInt(), size.height.roundToInt(), end, 1f, shaded) { into ->
+                into.save()
+                into.clipRect(0f, 0f, size.width, end)
+                into.drawBitmap(bitmap, null, picture, paint)
+                into.restore()
+            }
+        }
+    }
+}
+
 private class FadingBottomFrame(context: Context) : FrameLayout(context) {
     /** See [AppliedLook]. */
     val applied = AppliedLook()
@@ -1014,6 +1066,12 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
             invalidate()
         }
     var mirrorOpacity = 0f
+    var mirrorShaded = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     private var mirror: MirrorReflection? = null
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -1022,7 +1080,7 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
             canvas.isHardwareAccelerated && childCount > 0
         ) {
             val reflection = mirror ?: MirrorReflection().also { mirror = it }
-            reflection.draw(canvas, width, height, mirrorLine, mirrorOpacity) { target ->
+            reflection.draw(canvas, width, height, mirrorLine, mirrorOpacity, mirrorShaded) { target ->
                 drawChild(target, getChildAt(0), drawingTime)
             }
         }
@@ -1296,6 +1354,7 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
         bottomFade = spec.bottomFade,
         bottomFadeEndPx = spec.bottomFadeEndPx,
         reflect = spec.reflect,
+        shadeReflection = spec.shadeReflection,
         pausedForTransition = spec.pausedForTransition,
         resumeDelayMs = spec.resumeDelayMs,
         startPositionMs = spec.startPositionMs,

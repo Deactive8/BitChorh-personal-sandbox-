@@ -101,10 +101,63 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
     }
 
-    return custom ?: canvas?.takeIf {
+    val found = custom ?: canvas?.takeIf {
         canvasAllowedNow && it.source != CanvasSource.CUSTOM &&
             (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY)
     }
+
+    // Along an album the picture stays as it is. A file the listener filed
+    // under the new song or its album still takes over.
+    val held = remember(customRevision, canvasAllowedNow, disableSpotifyCanvas, prioritizeSpotifyCanvas) {
+        HeldCanvas()
+    }
+    // A new track can arrive before its album is known.
+    var albumPending by remember(song.videoId) { mutableStateOf(true) }
+    LaunchedEffect(song.videoId) {
+        delay(ALBUM_PENDING_MS)
+        albumPending = false
+    }
+    val previous = held.song?.let { sameAlbum(it, song) }
+    val track = song.title to song.artist
+    val shown = when {
+        custom != null -> custom
+        held.artwork == null -> found
+        // The song the clip was found for may still find a better one.
+        found != null && held.foundFor == track -> found
+        previous == true -> held.artwork
+        previous == null && found == null && albumPending -> held.artwork
+        else -> found
+    }
+    val knowsAlbum = song.albumId != null || !song.albumName.isNullOrBlank()
+    if (shown == null) {
+        held.song = null
+    } else if (shown != held.artwork || previous == false || (previous == true && knowsAlbum)) {
+        held.song = song
+    }
+    if (found != null && shown == found) held.foundFor = track
+    held.artwork = shown
+    return shown
+}
+
+private const val ALBUM_PENDING_MS = 4_000L
+
+private class HeldCanvas {
+    var artwork: CanvasArtwork? = null
+    var song: Song? = null
+    var foundFor: Pair<String, String>? = null
+}
+
+/** Whether two tracks are off one album; null where there is too little to tell. */
+private fun sameAlbum(a: Song, b: Song): Boolean? {
+    if (a.title == b.title && a.artist == b.artist) return true
+    val ids = a.albumId != null && b.albumId != null
+    val names = !a.albumName.isNullOrBlank() && !b.albumName.isNullOrBlank()
+    if (ids && a.albumId == b.albumId) return true
+    if (names && a.albumName.equals(b.albumName, ignoreCase = true)) return true
+    // An album's tracks share one cover address, give or take the size on its end.
+    val cover = a.thumbnailUrl?.substringBefore('=')
+    if (cover != null && cover == b.thumbnailUrl?.substringBefore('=')) return true
+    return if (ids || names) false else null
 }
 
 /**
