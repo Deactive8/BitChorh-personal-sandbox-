@@ -1,0 +1,337 @@
+package com.music.bitchord.playback.smart
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/*
+ * Astral Mix (beta): a second transition planner, listed beside Automix.
+ *
+ * Where Automix sizes one adaptive overlap and then shapes it, Astral Mix first
+ * picks one of a few named transition types for the pair and then lays that type
+ * out on the songs' own bars. It reads the same on-device [TrackAnalysis] and
+ * answers with the same [TransitionPlan], so the player renders both engines
+ * with the same machinery. Nothing here touches audio or the network.
+ */
+
+/** The transition types Astral Mix chooses between, least mixing first. */
+enum class AstralStyle {
+    /** An album playing through: hand over without mixing. */
+    GAPLESS,
+
+    /** Drop the trailing silence and cut to the next song's first sound. */
+    CLEAN_CUT,
+
+    /** A short equal-power fade, for pairs whose beats can't be trusted. */
+    SHORT_FADE,
+
+    /** Beats matched, bars lined up, low end swapped at the halfway point. */
+    BASS_SWAP,
+
+    /** Tempos too far apart to match: loop out, or echo and reverb out. */
+    LOOP_FX,
+}
+
+data class AstralPlan(val style: AstralStyle, val plan: TransitionPlan)
+
+/** The furthest the incoming song is stretched to share the outgoing beat. */
+const val ASTRAL_MAX_STRETCH = 0.04
+
+/** Past this tempo gap an echo only sounds like two songs arguing: cut instead. */
+private const val ASTRAL_CUT_GAP = 0.25
+
+private const val ASTRAL_SHORT_FADE_SECONDS = 4.0
+private const val ASTRAL_CUT_SECONDS = 0.35
+private const val ASTRAL_BEATS_PER_BAR = 4
+private const val ASTRAL_SHORT_BARS = 4
+private const val ASTRAL_BARS = 8
+private const val ASTRAL_LONG_BARS = 16
+
+/** A 16-bar blend longer than this overstays, so slow songs keep 8. */
+private const val ASTRAL_MAX_BLEND_SECONDS = 30.0
+
+/** How much simultaneous singing shortens a blend. */
+private const val ASTRAL_VOCAL_LIMIT = 0.3
+
+/** How far into the next song a first downbeat may be before the song is simply started from its first sound. */
+private const val ASTRAL_MAX_INTRO_SKIP = 8.0
+
+/** Bars whose length varies by more than this are not a grid to mix on. */
+private const val ASTRAL_MAX_BAR_DRIFT = 0.04
+
+private const val ASTRAL_WASH = 0.6
+
+/** An ending this far below the song's loud end has already faded out. */
+private const val ASTRAL_FADED_OUT = 0.3
+
+/** How two keys sit on the Camelot wheel. */
+enum class CamelotMatch { SAME, ADJACENT, RELATIVE, BOOST, CLASH, UNKNOWN }
+
+/** "C major" to 8B, "A minor" to 8A; null for a key that can't be read. */
+fun camelotCode(key: String): Pair<Int, Char>? {
+    val (index, mode) = splitKey(key)
+    if (index == null) return null
+    return when (mode?.lowercase()) {
+        "major" -> (index * 7 + 7) % 12 + 1 to 'B'
+        "minor" -> ((index + 3) % 12 * 7 + 7) % 12 + 1 to 'A'
+        else -> null
+    }
+}
+
+fun camelotMatch(outgoing: String, incoming: String): CamelotMatch {
+    val from = camelotCode(outgoing) ?: return CamelotMatch.UNKNOWN
+    val to = camelotCode(incoming) ?: return CamelotMatch.UNKNOWN
+    val step = (to.first - from.first + 12) % 12
+    return when {
+        from == to -> CamelotMatch.SAME
+        from.first == to.first -> CamelotMatch.RELATIVE
+        from.second != to.second -> CamelotMatch.CLASH
+        step == 1 || step == 11 -> CamelotMatch.ADJACENT
+        step == 2 -> CamelotMatch.BOOST
+        else -> CamelotMatch.CLASH
+    }
+}
+
+/** One side's beat grid where it is mixed: the outgoing song's end, or the incoming one's start. */
+private data class AstralGrid(val bpm: Double, val downbeats: List<Double>) {
+    val beatSeconds: Double get() = 60 / bpm
+    val barSeconds: Double get() = ASTRAL_BEATS_PER_BAR * beatSeconds
+}
+
+/**
+ * The grid to mix on, or null when it can't be trusted: low confidence, too few
+ * bars, bars that drift, or bars that aren't four beats long.
+ */
+private fun astralGrid(analysis: TrackAnalysis, side: BeatSide?, fromEnd: Boolean): AstralGrid? {
+    val useSide = side != null && side.confidence >= MIN_BEATMATCH_CONFIDENCE && side.downbeats.size >= 3
+    val bpm = if (useSide) side!!.bpm else analysis.bpm.orZero()
+    val confidence = if (useSide) side!!.confidence else analysis.beatConfidence.orZero()
+    val downbeats = if (useSide) side!!.downbeats else analysis.downbeats
+    if (bpm < MIN_BPM || bpm > MAX_BPM || confidence < MIN_BEATMATCH_CONFIDENCE) return null
+    if (downbeats.size < 3) return null
+    val near = if (fromEnd) downbeats.takeLast(9) else downbeats.take(9)
+    val bars = near.zipWithNext { a, b -> b - a }.sorted()
+    val bar = bars[bars.size / 2]
+    if (bar <= 0) return null
+    val expected = ASTRAL_BEATS_PER_BAR * 60 / bpm
+    if (abs(bar / expected - 1) > ASTRAL_MAX_BAR_DRIFT * 2) return null
+    // A missed downbeat leaves one double-length bar; only a mostly uneven grid is drift.
+    val uneven = bars.count { abs(it / bar - 1) > ASTRAL_MAX_BAR_DRIFT }
+    if (uneven * 3 > bars.size) return null
+    return AstralGrid(bpm, downbeats)
+}
+
+/** Where the next song is started: its first sound. */
+private fun astralFirstSound(analysis: TrackAnalysis): Double = audibleStartOf(analysis)
+
+/** The next song's first downbeat, if it is close enough to its first sound not to skip anything. */
+private fun astralEntry(analysis: TrackAnalysis, grid: AstralGrid): Double? {
+    val sound = astralFirstSound(analysis)
+    return grid.downbeats.firstOrNull { it >= sound - 0.05 }?.takeIf { it - sound <= ASTRAL_MAX_INTRO_SKIP }
+}
+
+private fun astralFadedOut(analysis: TrackAnalysis, end: Double): Boolean {
+    val energies = analysis.energyCurve.map { it.energy }.filter { it.isFinite() && it >= 0 }.sorted()
+    if (energies.size < 8) return false
+    val reference = energies[((energies.size - 1) * 0.85).toInt()]
+    if (reference <= 0) return false
+    val tail = analysis.energyCurve.filter { it.time >= end - 6 && it.time <= end }.map { it.energy }
+    return tail.isNotEmpty() && tail.average() / reference < ASTRAL_FADED_OUT
+}
+
+/**
+ * Picks and lays out the transition from [currentTrack] into [nextTrack].
+ * Called on every tick, like [planTransition]; times are outgoing seconds.
+ */
+fun planAstralMix(
+    analysis: TrackAnalysis = TrackAnalysis(),
+    nextAnalysis: TrackAnalysis = TrackAnalysis(),
+    currentTrack: TransitionTrackInfo? = null,
+    nextTrack: TransitionTrackInfo? = null,
+    currentTime: Double = 0.0,
+    duration: Double = 0.0,
+): AstralPlan {
+    val length = max(duration.orZero(), trackDurationSeconds(currentTrack))
+    val now = max(0.0, currentTime.orZero())
+    fun refused(reason: String) = AstralPlan(
+        AstralStyle.SHORT_FADE,
+        TransitionPlan(blocked = true, reason = reason, transitionStart = length, transitionEnd = length),
+    )
+    if (length <= 0) return refused("no-duration")
+    if (length < MIN_SMART_DURATION_SECONDS) return refused("short-duration-guard")
+
+    fun finish(style: AstralStyle, plan: TransitionPlan): AstralPlan {
+        val started = now >= plan.transitionStart
+        val name = "astral-" + style.name.lowercase().replace('_', '-')
+        return AstralPlan(
+            style,
+            plan.copy(
+                shouldStart = started,
+                markerVisible = true,
+                fadeSeconds = plan.transitionEnd - plan.transitionStart,
+                reason = if (started) name else "before-$name",
+            ),
+        )
+    }
+
+    // 1. An album keeps its own joins.
+    if (sameAlbum(currentTrack, nextTrack)) {
+        return finish(
+            AstralStyle.GAPLESS,
+            TransitionPlan(
+                transitionStart = max(0.0, length - 0.12),
+                transitionEnd = length,
+                transitionStyle = TransitionStyle.GAPLESS,
+            ),
+        )
+    }
+    val spoken = listOfNotNull(currentTrack, nextTrack).any { SPOKEN_TEXT.containsMatchIn(itemText(it)) }
+    if (spoken) return refused("blocked-speech")
+
+    val ready = analysis.isUsable && nextAnalysis.isUsable &&
+        analysisReadyForTrack(analysis, currentTrack) && analysisReadyForTrack(nextAnalysis, nextTrack)
+    val contentEnd = analysis.contentEndTime.orZero()
+        .takeIf { ready && it > length * 0.5 && it <= length } ?: length
+    val nextLength = max(nextAnalysis.duration.orZero(), trackDurationSeconds(nextTrack))
+    val firstSound = if (ready) astralFirstSound(nextAnalysis) else 0.0
+
+    fun vocals(start: Double, end: Double, cue: Double, rate: Double = 1.0) = if (ready) {
+        plannedVocalOverlap(analysis, nextAnalysis, start, end, cue, rate)
+    } else {
+        0.0
+    }
+
+    fun shortFade(reason: String): AstralPlan {
+        val start = max(0.0, contentEnd - ASTRAL_SHORT_FADE_SECONDS)
+        return finish(
+            AstralStyle.SHORT_FADE,
+            TransitionPlan(
+                transitionStart = start,
+                transitionEnd = contentEnd,
+                transitionStyle = TransitionStyle.EQUAL_POWER,
+                incomingCueTime = firstSound,
+                incomingHandoffTime = firstSound,
+                vocalOverlap = vocals(start, contentEnd, firstSound),
+                policyReasons = listOf(reason),
+            ),
+        )
+    }
+
+    fun cleanCut(reason: String): AstralPlan = finish(
+        AstralStyle.CLEAN_CUT,
+        TransitionPlan(
+            transitionStart = max(0.0, contentEnd - ASTRAL_CUT_SECONDS),
+            transitionEnd = contentEnd,
+            transitionStyle = TransitionStyle.EQUAL_POWER,
+            incomingCueTime = firstSound,
+            incomingHandoffTime = firstSound,
+            policyReasons = listOf(reason),
+        ),
+    )
+
+    if (!ready) return shortFade("analysis-not-ready")
+
+    // 2. A live recording is cut where it ends rather than mixed.
+    val live = listOfNotNull(currentTrack, nextTrack)
+        .any { LIVE_TEXT.containsMatchIn(it.title) || LIVE_TEXT.containsMatchIn(it.album) }
+    if (live) return cleanCut("live-recording")
+
+    // 3. No grid to trust on one side.
+    val outGrid = astralGrid(analysis, analysis.tailBeats, fromEnd = true) ?: return shortFade("outgoing-grid")
+    val inGrid = astralGrid(nextAnalysis, nextAnalysis.headBeats, fromEnd = false)
+        ?: return shortFade("incoming-grid")
+
+    val rate = incomingRateBetween(outGrid.bpm, inGrid.bpm)
+    if (!rate.isFinite()) return shortFade("tempo")
+    val gap = abs(rate - 1)
+
+    // 4. Close tempos: blend whole bars and swap the bass halfway.
+    if (gap <= ASTRAL_MAX_STRETCH + 1e-9) {
+        val anchor = resolveMixOutAnchor(analysis, contentEnd, length).time.coerceAtMost(contentEnd)
+        val entry = astralEntry(nextAnalysis, inGrid) ?: return shortFade("no-incoming-downbeat")
+        val match = camelotMatch(trustedKey(analysis), trustedKey(nextAnalysis))
+        val bar = outGrid.barSeconds
+
+        fun blend(bars: Int): TransitionPlan? {
+            val seconds = bars * bar
+            if (seconds > anchor * 0.4 || (nextLength > 0 && seconds * rate > nextLength * 0.4)) return null
+            val latest = outGrid.downbeats.lastOrNull { it + seconds <= anchor + 0.1 } ?: return null
+            // A grid that stops well short of the exit says nothing about the bars there.
+            if (anchor - (latest + seconds) > 2 * bar) return null
+            val phrase = analysis.phraseBoundaries.lastOrNull { it <= latest + 0.1 && latest - it <= 2 * bar }
+            val start = phrase?.let { p -> outGrid.downbeats.minByOrNull { abs(it - p) } }
+                ?.takeIf { abs(it - (phrase)) <= outGrid.beatSeconds }
+                ?: latest
+            val end = start + seconds
+            return TransitionPlan(
+                transitionStart = start,
+                transitionEnd = end,
+                handoffDuration = seconds,
+                transitionStyle = TransitionStyle.DJ_BLEND,
+                incomingCueTime = entry,
+                incomingHandoffTime = entry + seconds / 2 * rate,
+                incomingPlaybackRate = rate,
+                transitionBeats = bars * ASTRAL_BEATS_PER_BAR,
+                bassSwap = true,
+                bassSwapFraction = 0.5,
+                beatSeconds = outGrid.beatSeconds,
+                outgoingBpm = outGrid.bpm,
+                incomingBpm = alignTempoOctave(outGrid.bpm, inGrid.bpm),
+                vocalOverlap = vocals(start, end, entry, rate),
+            )
+        }
+
+        val clash = match == CamelotMatch.CLASH
+        var chosen = if (clash) blend(ASTRAL_SHORT_BARS) else blend(ASTRAL_BARS)
+        if (!clash && ASTRAL_LONG_BARS * bar <= ASTRAL_MAX_BLEND_SECONDS &&
+            (match == CamelotMatch.SAME || match == CamelotMatch.ADJACENT || match == CamelotMatch.RELATIVE)
+        ) {
+            blend(ASTRAL_LONG_BARS)?.takeIf { it.vocalOverlap <= 0.0 }?.let { chosen = it }
+        }
+        if ((chosen?.vocalOverlap ?: 0.0) > ASTRAL_VOCAL_LIMIT) {
+            blend(ASTRAL_SHORT_BARS)?.let { chosen = it }
+        }
+        val plan = chosen ?: blend(ASTRAL_SHORT_BARS) ?: return shortFade("no-room-to-blend")
+        // Seeked into the blend: starting it late would put the two grids out of step.
+        if (now > plan.transitionStart + outGrid.beatSeconds) return shortFade("joined-late")
+        return finish(AstralStyle.BASS_SWAP, plan.copy(policyReasons = listOf("camelot-${match.name.lowercase()}")))
+    }
+
+    // 5. Tempos too far apart to stretch.
+    if (gap > ASTRAL_CUT_GAP) return cleanCut("tempo-gap")
+    if (astralFadedOut(analysis, contentEnd)) return cleanCut("faded-out")
+
+    // Echo out over two bars: the dry song leaves on the bar line halfway and its repeats ring on.
+    val beat = outGrid.beatSeconds
+    val echo = min(beat / 2, MAX_ECHO_SECONDS)
+    val seconds = 2 * outGrid.barSeconds
+    // The repeats are made by the outgoing player, so its file has to run on past the blend.
+    val latestEnd = min(contentEnd, length - echoTailSeconds(echo))
+    val start = outGrid.downbeats.lastOrNull { it + seconds <= latestEnd + 0.1 }
+        ?.takeIf { latestEnd - (it + seconds) <= outGrid.barSeconds * 2 }
+        ?: return shortFade("no-room-to-echo")
+    if (now > start + beat) return shortFade("joined-late")
+    val end = start + seconds
+    val entry = astralEntry(nextAnalysis, inGrid)
+    // The next song's first downbeat lands where the dry outgoing one is cut.
+    val cue = if (entry == null) firstSound else max(firstSound, entry - seconds * FILTER_ECHO_AT)
+    return finish(
+        AstralStyle.LOOP_FX,
+        TransitionPlan(
+            transitionStart = start,
+            transitionEnd = end,
+            handoffDuration = seconds,
+            transitionStyle = TransitionStyle.DJ_FILTER,
+            filterVariant = FilterTransitionVariant.ECHO_RIDE,
+            filterSweep = FILTER_SWEEP,
+            incomingCueTime = cue,
+            incomingHandoffTime = entry ?: cue,
+            transitionBeats = 2 * ASTRAL_BEATS_PER_BAR,
+            beatSeconds = beat,
+            echoSeconds = echo,
+            echoWash = ASTRAL_WASH,
+            vocalOverlap = vocals(start, end, cue),
+            policyReasons = listOf("tempo-gap"),
+        ),
+    )
+}
