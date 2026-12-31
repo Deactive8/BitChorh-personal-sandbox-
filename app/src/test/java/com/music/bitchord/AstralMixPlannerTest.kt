@@ -80,7 +80,7 @@ class AstralMixPlannerTest {
 
     @Test
     fun `clashing keys keep the blend to four bars`() {
-        val result = plan(analysis(120.0), analysis(120.0, "F# major"))
+        val result = plan(analysis(120.0), analysis(120.0, "F♯ major"))
         assertEquals(AstralStyle.BASS_SWAP, result.style)
         assertEquals(8.0, result.plan.transitionEnd - result.plan.transitionStart, 1e-6)
     }
@@ -104,10 +104,10 @@ class AstralMixPlannerTest {
     fun `keys are read onto the Camelot wheel`() {
         assertEquals(8 to 'B', camelotCode("C major"))
         assertEquals(8 to 'A', camelotCode("A minor"))
-        assertEquals(11 to 'A', camelotCode("F# minor"))
+        assertEquals(11 to 'A', camelotCode("F♯ minor"))
         assertEquals(CamelotMatch.ADJACENT, camelotMatch("C major", "G major"))
         assertEquals(CamelotMatch.RELATIVE, camelotMatch("C major", "A minor"))
-        assertEquals(CamelotMatch.CLASH, camelotMatch("C major", "F# major"))
+        assertEquals(CamelotMatch.CLASH, camelotMatch("C major", "F♯ major"))
         assertEquals(CamelotMatch.UNKNOWN, camelotMatch("", "C major"))
     }
 }
