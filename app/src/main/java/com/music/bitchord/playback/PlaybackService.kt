@@ -2563,11 +2563,11 @@ class PlaybackService : MediaLibraryService() {
 
                 override fun outgoingLeadMs(): Long = spareFilter.leadUs / 1000
 
-                override fun incomingEcho(delaySeconds: Float, send: Float, dry: Float) =
-                    activeFilter.setEcho(delaySeconds, send, dry)
+                override fun incomingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float) =
+                    activeFilter.setEcho(delaySeconds, send, dry, wash)
 
-                override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float) =
-                    spareFilter.setEcho(delaySeconds, send, dry)
+                override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float) =
+                    spareFilter.setEcho(delaySeconds, send, dry, wash)
 
                 override fun parkEchoes() {
                     transitionFilterA.parkEcho()

@@ -1528,4 +1528,6 @@
     <string name="custom_import_unsupported">به‌عنوان ویدیو یا GIF متحرک خوانده نشد</string>
     <string name="custom_import_not_synced">زمان‌بندی پیدا نشد. متن به زمان‌بندی LRC یا TTML نیاز دارد</string>
     <string name="custom_import_failed">وارد کردن ناموفق بود</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">برای هر دو آهنگ یک انتقال انتخاب می‌کند: جابه‌جایی باس، خروج با اکو، محو کوتاه یا برش مستقیم. همه روی گوشی شما انجام می‌شود.</string>
 </resources>

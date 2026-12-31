@@ -1640,4 +1640,6 @@
     <string name="custom_import_unsupported">Couldn\'t read that as a video or animated GIF</string>
     <string name="custom_import_not_synced">No timestamps found. Lyrics need LRC or TTML timing</string>
     <string name="custom_import_failed">Import failed</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Picks a transition for each pair of songs: bass swap, echo out, short fade or clean cut. All worked out on your phone.</string>
 </resources>

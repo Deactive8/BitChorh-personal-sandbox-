@@ -1624,4 +1624,6 @@
     <string name="custom_import_unsupported">Kunde inte läsas som video eller animerad GIF</string>
     <string name="custom_import_not_synced">Inga tidsstämplar hittades. Låttexten behöver LRC- eller TTML-tider</string>
     <string name="custom_import_failed">Importen misslyckades</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Väljer en övergång för varje låtpar: basbyte, ekoutgång, kort toning eller rent klipp. Allt beräknas i telefonen.</string>
 </resources>

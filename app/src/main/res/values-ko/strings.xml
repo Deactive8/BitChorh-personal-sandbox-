@@ -1606,4 +1606,6 @@
     <string name="custom_import_unsupported">동영상이나 움직이는 GIF로 읽을 수 없습니다</string>
     <string name="custom_import_not_synced">타임스탬프가 없습니다. LRC 또는 TTML 시간 정보가 필요합니다</string>
     <string name="custom_import_failed">가져오기 실패</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">곡 쌍마다 전환 방식을 고릅니다: 베이스 교체, 에코 아웃, 짧은 페이드, 바로 컷. 모든 계산은 휴대전화에서 이루어집니다.</string>
 </resources>

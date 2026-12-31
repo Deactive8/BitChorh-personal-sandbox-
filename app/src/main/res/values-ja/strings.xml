@@ -1731,4 +1731,6 @@
     <string name="custom_import_unsupported">動画またはアニメーションGIFとして読み込めません</string>
     <string name="custom_import_not_synced">タイムスタンプがありません。LRCまたはTTMLの時間情報が必要です</string>
     <string name="custom_import_failed">読み込みに失敗しました</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">曲の組み合わせごとにつなぎ方を選びます：ベース交換、エコーアウト、短いフェード、カット。処理はすべて端末内で行います。</string>
 </resources>

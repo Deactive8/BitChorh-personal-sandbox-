@@ -1730,4 +1730,6 @@
     <string name="custom_import_unsupported">Tidak dapat dibaca sebagai video atau GIF animasi</string>
     <string name="custom_import_not_synced">Tidak ada stempel waktu. Lirik perlu waktu LRC atau TTML</string>
     <string name="custom_import_failed">Impor gagal</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Memilih transisi untuk tiap pasangan lagu: tukar bass, keluar dengan gema, fade singkat, atau potongan bersih. Semuanya diproses di ponsel Anda.</string>
 </resources>

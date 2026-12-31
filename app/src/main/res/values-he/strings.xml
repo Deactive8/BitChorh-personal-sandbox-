@@ -1769,4 +1769,6 @@
     <string name="custom_import_unsupported">לא ניתן לקרוא כסרטון או GIF מונפש</string>
     <string name="custom_import_not_synced">לא נמצאו חותמות זמן. נדרש תזמון LRC או TTML</string>
     <string name="custom_import_failed">הייבוא נכשל</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">בוחר מעבר לכל זוג שירים: החלפת בס, יציאה בהד, דעיכה קצרה או חיתוך נקי. הכול מחושב בטלפון.</string>
 </resources>

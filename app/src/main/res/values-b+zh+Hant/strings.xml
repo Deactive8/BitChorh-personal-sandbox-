@@ -1701,4 +1701,6 @@
     <string name="custom_import_unsupported">無法作為影片或動態 GIF 讀取</string>
     <string name="custom_import_not_synced">找不到時間戳記。歌詞需要 LRC 或 TTML 時間資訊</string>
     <string name="custom_import_failed">匯入失敗</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">為每一對歌曲挑選轉場方式：低音交換、回聲淡出、短淡入淡出或直接切換。全部在手機上完成。</string>
 </resources>

@@ -1759,4 +1759,6 @@
     <string name="custom_import_unsupported">इसे वीडियो या एनिमेटेड GIF के रूप में नहीं पढ़ा जा सका</string>
     <string name="custom_import_not_synced">कोई टाइमस्टैम्प नहीं मिला। बोल में LRC या TTML टाइमिंग चाहिए</string>
     <string name="custom_import_failed">इंपोर्ट विफल रहा</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">हर दो गानों के लिए एक ट्रांज़िशन चुनता है: बेस की अदला-बदली, इको के साथ विदाई, छोटा फ़ेड या सीधा कट। सब कुछ आपके फ़ोन पर होता है।</string>
 </resources>

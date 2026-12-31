@@ -110,6 +110,13 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
     private var echoLowCoefficient = 0f
     private var echoHighCoefficient = 0f
 
+    /** How much reverb is sent alongside the echo, 0..1; only Astral Mix asks for any. */
+    @Volatile private var echoWash = 0f
+
+    /** A reverb allocated off the audio thread, waiting to be adopted by it. */
+    @Volatile private var pendingReverb: WashReverb? = null
+    private var reverb: WashReverb? = null
+
     /**
      * Aims the filter. [lowPassHz] at or above [OPEN_HZ] and [highPassHz] at or
      * below [OFF_HZ] mean "not filtering", which is the state this returns to
@@ -140,8 +147,10 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
      * small — so the audio thread never allocates, and a phone that never
      * hears an echo out never holds one.
      */
-    fun setEcho(delaySeconds: Float, send: Float, dry: Float) {
+    fun setEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float = 0f) {
+        echoWash = wash.coerceIn(0f, 1f)
         if (delaySeconds != echoSeconds || !echoEngaged) {
+            if (echoWash > 0f && echoFormatRate > 0) pendingReverb = WashReverb(echoFormatRate)
             val frames = (delaySeconds.coerceIn(0f, MAX_ECHO_SECONDS) * echoFormatRate).toInt()
             val needed = frames * echoFormatChannels
             if (needed > echoRing.size) pendingEchoRing = FloatArray(needed)
@@ -162,6 +171,7 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         echoEngaged = false
         echoTargetSend = 0f
         echoTargetDry = 1f
+        echoWash = 0f
     }
 
     /**
@@ -377,11 +387,19 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         val low = echoLow
         val high = echoHigh
         var position = echoPosition
+        val wash = echoWash
+        val room = if (wash > 0f) reverb?.takeIf { it.sampleRate == sampleRate } else null
         for (f in 0 until frameCount) {
             send += sendStep
             dry += dryStep
             val base = f * channels
             val ringBase = position * channels
+            var wet = 0f
+            if (room != null) {
+                var mono = 0f
+                for (c in 0 until channels) mono += samples[base + c]
+                wet = room.process(mono / channels * send) * wash
+            }
             for (c in 0 until channels) {
                 val input = samples[base + c]
                 val delayed = ring[ringBase + c]
@@ -390,7 +408,7 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
                 val rumble = high[c] + highCoefficient * (darker - high[c])
                 high[c] = rumble
                 ring[ringBase + c] = input * send + (darker - rumble) * ECHO_FEEDBACK
-                samples[base + c] = input * dry + delayed * ECHO_WET
+                samples[base + c] = input * dry + delayed * ECHO_WET + wet
             }
             if (++position == delay) position = 0
         }
@@ -406,6 +424,11 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
             echoRing = it
             pendingEchoRing = null
         }
+        pendingReverb?.let {
+            reverb = it
+            pendingReverb = null
+        }
+        reverb?.clear()
         val channels = channelCount.coerceAtLeast(1)
         echoDelayFrames = (echoSeconds * sampleRate).toInt().coerceIn(0, echoRing.size / channels)
         echoRing.fill(0f, 0, echoDelayFrames * channels)
@@ -543,6 +566,62 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
 }
 
 /**
+ * A small mono reverb for the tail of an echo out: four damped comb filters
+ * side by side, then two all-pass filters to smear their repeats together. It
+ * rings for under a second, inside the room the planner leaves for the echo.
+ */
+private class WashReverb(val sampleRate: Int) {
+    private val combs = COMB_SECONDS.map { FloatArray((it * sampleRate).toInt().coerceAtLeast(1)) }.toTypedArray()
+    private val passes = PASS_SECONDS.map { FloatArray((it * sampleRate).toInt().coerceAtLeast(1)) }.toTypedArray()
+    private val combAt = IntArray(combs.size)
+    private val passAt = IntArray(passes.size)
+    private val damped = FloatArray(combs.size)
+
+    fun clear() {
+        combs.forEach { it.fill(0f) }
+        passes.forEach { it.fill(0f) }
+        damped.fill(0f)
+        combAt.fill(0)
+        passAt.fill(0)
+    }
+
+    fun process(input: Float): Float {
+        var out = 0f
+        for (i in combs.indices) {
+            val line = combs[i]
+            val at = combAt[i]
+            val delayed = line[at]
+            damped[i] = delayed + DAMPING * (damped[i] - delayed)
+            line[at] = input + damped[i] * FEEDBACK
+            combAt[i] = if (at + 1 == line.size) 0 else at + 1
+            out += delayed
+        }
+        out *= LEVEL
+        for (i in passes.indices) {
+            val line = passes[i]
+            val at = passAt[i]
+            val delayed = line[at]
+            val fed = out + delayed * PASS_GAIN
+            line[at] = fed
+            passAt[i] = if (at + 1 == line.size) 0 else at + 1
+            out = delayed - fed * PASS_GAIN
+        }
+        return out
+    }
+
+    private companion object {
+        val COMB_SECONDS = listOf(0.0297f, 0.0371f, 0.0411f, 0.0437f)
+        val PASS_SECONDS = listOf(0.0050f, 0.0017f)
+        const val FEEDBACK = 0.72f
+        const val DAMPING = 0.35f
+        const val PASS_GAIN = 0.5f
+
+        /** Keeps the four combs together well under the dry signal they were fed. */
+        const val LEVEL = 0.12f
+    }
+}
+
+/**
  * The two filters a transition rides: one over the track arriving, one over the
  * track leaving.
  *
@@ -567,8 +646,8 @@ interface TransitionFilters {
     fun outgoingLeadMs(): Long = 0L
 
     /** Echo out on each side's sink — see [TransitionFilterProcessor.setEcho]. */
-    fun incomingEcho(delaySeconds: Float, send: Float, dry: Float) = Unit
-    fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float) = Unit
+    fun incomingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float = 0f) = Unit
+    fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float = 0f) = Unit
 
     /** Drops any echo on either sink. Called whenever a transition ends, however it ended. */
     fun parkEchoes() = Unit

@@ -1765,4 +1765,6 @@
     <string name="custom_import_unsupported">Impossible de le lire comme vidéo ou GIF animé</string>
     <string name="custom_import_not_synced">Aucun horodatage trouvé. Les paroles doivent être au format LRC ou TTML</string>
     <string name="custom_import_failed">Échec de l\'importation</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Choisit une transition pour chaque paire de titres : échange des basses, sortie en écho, fondu court ou coupe nette. Tout est calculé sur votre téléphone.</string>
 </resources>

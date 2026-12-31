@@ -1759,4 +1759,6 @@
     <string name="custom_import_unsupported">Konnte nicht als Video oder animiertes GIF gelesen werden</string>
     <string name="custom_import_not_synced">Keine Zeitstempel gefunden. Songtexte brauchen LRC- oder TTML-Zeitangaben</string>
     <string name="custom_import_failed">Import fehlgeschlagen</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Wählt für jedes Songpaar einen Übergang: Basstausch, Echo-Ausklang, kurze Blende oder harter Schnitt. Alles wird auf dem Handy berechnet.</string>
 </resources>

@@ -34,6 +34,7 @@ import com.music.bitchord.playback.smart.TransitionPlan
 import com.music.bitchord.playback.smart.TransitionStyle
 import com.music.bitchord.playback.smart.TransitionTrackInfo
 import com.music.bitchord.playback.smart.echoTailSeconds
+import com.music.bitchord.playback.smart.planAstralMix
 import com.music.bitchord.playback.smart.planTransition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -421,6 +422,8 @@ class CrossfadeController(
         lockPhase: Boolean = false,
         /** The plan's echo time; 0 for no echo out. */
         echoSeconds: Double = 0.0,
+        /** Reverb sent with the echo, 0..1. */
+        echoWash: Double = 0.0,
     ) {
         private val grid = if (advanced && beats >= 2.0) beats else 0.0
         val clash = vocalOverlap.coerceIn(0.0, 1.0)
@@ -428,6 +431,7 @@ class CrossfadeController(
         /** Echo the outgoing track out rather than fading or filtering it away. Needs the grid it repeats on. */
         val echo = grid > 0 && echoSeconds > 0.0
         val echoSecondsF = echoSeconds.toFloat()
+        val echoWashF = echoWash.toFloat()
 
         /** How long the repeats ring after the dry signal goes, in ms. */
         val echoTailMs = (echoTailSeconds(echoSeconds) * 1000).toFloat()
@@ -1191,7 +1195,18 @@ class CrossfadeController(
         // The DJ planner is Automix now; there is no separate mode switch.
         val advanced = true
 
-        val plan = planTransition(
+        // Astral Mix is a second planner over the same analysis; everything that
+        // renders a plan is shared with Automix.
+        val astral = AppSettings.astralMixEnabled.value
+        val plan = if (astral) planAstralMix(
+            analysis = currentAnalysis,
+            nextAnalysis = nextAnalysis,
+            currentTrack = currentItem.toTransitionInfo(duration),
+            nextTrack = nextItem.toTransitionInfo(nextDuration),
+            currentTime = player.currentPosition / 1000.0,
+            duration = duration / 1000.0,
+            albumSequential = !player.shuffleModeEnabled,
+        ).plan else planTransition(
             analysis = currentAnalysis,
             nextAnalysis = nextAnalysis,
             currentTrack = currentItem.toTransitionInfo(duration),
@@ -1224,7 +1239,8 @@ class CrossfadeController(
         publishMixPreview(currentItem, nextItem, duration, nextDuration, currentAnalysis, nextAnalysis, analysisState, plan, advanced)
 
         // The loop mix first: a pair it can do never reaches the blend below.
-        val loop = loopPlanFor(
+        // It is Automix's own, so Astral Mix goes straight to its plan.
+        val loop = if (astral) null else loopPlanFor(
             player, currentItem, nextItem, currentAnalysis, nextAnalysis, duration, nextDuration, analysisState,
         )
         if (loop != null && nextStreamReady(nextItem)) {
@@ -1361,6 +1377,7 @@ class CrossfadeController(
         beats = if (plan.beatSeconds > 0) plan.fadeSeconds / plan.beatSeconds else 0.0,
         lockPhase = plan.phaseLock,
         echoSeconds = plan.echoSeconds,
+        echoWash = plan.echoWash,
     )
 
     /**
@@ -3259,12 +3276,12 @@ class CrossfadeController(
         override fun outgoingLeadMs(): Long =
             if (handedOff) filters.outgoingLeadMs() else filters.incomingLeadMs()
 
-        override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float) {
+        override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float) {
             if (!aimOutgoing) return
             if (handedOff) {
-                filters.outgoingEcho(delaySeconds, send, dry)
+                filters.outgoingEcho(delaySeconds, send, dry, wash)
             } else {
-                filters.incomingEcho(delaySeconds, send, dry)
+                filters.incomingEcho(delaySeconds, send, dry, wash)
             }
         }
     }
@@ -3363,7 +3380,7 @@ class CrossfadeController(
         tracks.outgoing(TransitionFilterProcessor.OPEN_HZ, bassCutoff(handover))
         if (p < render.echoFrom) return
         val send = if (p >= render.echoAt) 0.0 else (p - render.echoFrom) / (render.echoAt - render.echoFrom)
-        tracks.outgoingEcho(render.echoSecondsF, send.toFloat(), echoDry(progress))
+        tracks.outgoingEcho(render.echoSecondsF, send.toFloat(), echoDry(progress), render.echoWashF)
     }
 
     /** The outgoing dry level in an echo out: whole until the echo beat, gone a fraction of a beat after. */

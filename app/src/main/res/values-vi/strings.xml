@@ -1670,4 +1670,6 @@
     <string name="custom_import_unsupported">Không đọc được dưới dạng video hoặc GIF động</string>
     <string name="custom_import_not_synced">Không tìm thấy mốc thời gian. Lời cần định dạng LRC hoặc TTML</string>
     <string name="custom_import_failed">Nhập thất bại</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Chọn kiểu chuyển bài cho từng cặp bài hát: hoán đổi bass, thoát bằng tiếng vọng, mờ dần ngắn hoặc cắt gọn. Mọi xử lý đều trên điện thoại.</string>
 </resources>

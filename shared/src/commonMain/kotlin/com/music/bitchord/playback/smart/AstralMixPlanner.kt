@@ -150,6 +150,7 @@ fun planAstralMix(
     nextTrack: TransitionTrackInfo? = null,
     currentTime: Double = 0.0,
     duration: Double = 0.0,
+    albumSequential: Boolean = true,
 ): AstralPlan {
     val length = max(duration.orZero(), trackDurationSeconds(currentTrack))
     val now = max(0.0, currentTime.orZero())
@@ -174,12 +175,15 @@ fun planAstralMix(
         )
     }
 
-    // 1. An album keeps its own joins.
-    if (sameAlbum(currentTrack, nextTrack)) {
-        return finish(
+    // 1. An album keeps its own joins: nothing is mixed, so the player's own
+    // gapless playback carries one track into the next.
+    if (albumSequential && sameAlbum(currentTrack, nextTrack)) {
+        return AstralPlan(
             AstralStyle.GAPLESS,
             TransitionPlan(
-                transitionStart = max(0.0, length - 0.12),
+                blocked = true,
+                reason = "astral-gapless",
+                transitionStart = length,
                 transitionEnd = length,
                 transitionStyle = TransitionStyle.GAPLESS,
             ),

@@ -1736,4 +1736,6 @@
     <string name="custom_import_unsupported">อ่านเป็นวิดีโอหรือ GIF เคลื่อนไหวไม่ได้</string>
     <string name="custom_import_not_synced">ไม่พบการประทับเวลา เนื้อเพลงต้องมีเวลาแบบ LRC หรือ TTML</string>
     <string name="custom_import_failed">นำเข้าไม่สำเร็จ</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">เลือกการเปลี่ยนเพลงให้แต่ละคู่: สลับเสียงเบส ออกด้วยเสียงสะท้อน เฟดสั้น หรือตัดทันที ประมวลผลทั้งหมดบนโทรศัพท์ของคุณ</string>
 </resources>

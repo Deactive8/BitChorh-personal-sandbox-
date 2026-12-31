@@ -1716,4 +1716,6 @@
     <string name="custom_import_unsupported">Video veya hareketli GIF olarak okunamadı</string>
     <string name="custom_import_not_synced">Zaman damgası bulunamadı. Sözler LRC veya TTML zamanlaması gerektirir</string>
     <string name="custom_import_failed">İçe aktarma başarısız</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Her şarkı çifti için bir geçiş seçer: bas değişimi, yankıyla çıkış, kısa solma veya temiz kesme. Her şey telefonunuzda hesaplanır.</string>
 </resources>

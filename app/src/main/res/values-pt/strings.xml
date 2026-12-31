@@ -1769,4 +1769,6 @@
     <string name="custom_import_unsupported">Não foi possível ler como vídeo ou GIF animado</string>
     <string name="custom_import_not_synced">Nenhuma marcação de tempo. A letra precisa de tempos LRC ou TTML</string>
     <string name="custom_import_failed">Falha na importação</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Escolhe uma transição para cada par de músicas: troca de graves, saída com eco, fade curto ou corte seco. Tudo é calculado no seu telefone.</string>
 </resources>

@@ -1811,4 +1811,6 @@
     <string name="custom_import_unsupported">Nie można odczytać jako filmu ani animowanego GIF-a</string>
     <string name="custom_import_not_synced">Brak znaczników czasu. Tekst wymaga formatu LRC lub TTML</string>
     <string name="custom_import_failed">Import nieudany</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Dobiera przejście do każdej pary utworów: zamiana basu, wyjście z echem, krótkie przenikanie lub czyste cięcie. Wszystko liczone na telefonie.</string>
 </resources>

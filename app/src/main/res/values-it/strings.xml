@@ -1703,4 +1703,6 @@
     <string name="custom_import_unsupported">Impossibile leggerlo come video o GIF animata</string>
     <string name="custom_import_not_synced">Nessun timestamp trovato. Il testo richiede i tempi LRC o TTML</string>
     <string name="custom_import_failed">Importazione non riuscita</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Sceglie una transizione per ogni coppia di brani: scambio dei bassi, uscita con eco, breve dissolvenza o taglio netto. Tutto calcolato sul telefono.</string>
 </resources>

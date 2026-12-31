@@ -1803,4 +1803,6 @@
     <string name="custom_import_unsupported">Не удалось прочитать как видео или анимированный GIF</string>
     <string name="custom_import_not_synced">Метки времени не найдены. Нужен формат LRC или TTML</string>
     <string name="custom_import_failed">Не удалось импортировать</string>
+    <string name="astral_mix">Astral Mix</string>
+    <string name="astral_mix_subtitle">Подбирает переход для каждой пары песен: обмен басами, уход в эхо, короткое затухание или чистый стык. Всё считается на телефоне.</string>
 </resources>

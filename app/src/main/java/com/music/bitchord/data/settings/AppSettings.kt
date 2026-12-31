@@ -327,6 +327,15 @@ object AppSettings {
     val smartFadeEnabled = MutableStateFlow(false)
 
     /**
+     * Which planner times the mixing [smartFadeEnabled] turns on: Astral Mix
+     * (beta) when set, Automix otherwise. Everything else about a transition,
+     * from analysis to the artwork on screen, is shared.
+     *
+     * See [com.music.bitchord.playback.smart.planAstralMix].
+     */
+    val astralMixEnabled = MutableStateFlow(false)
+
+    /**
      * BitChord's own haptic switch. On by default, like the controls that were
      * already buzzing; the system touch-feedback switch still has to be on too.
      */
@@ -1207,6 +1216,7 @@ object AppSettings {
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
+        astralMixEnabled.value = prefs.getBoolean(KEY_ASTRAL_MIX, false)
         hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
         HapticsSettings.enabled = hapticFeedbackEnabled.value
         _autoMixArtwork.value = AutoMixArtworkPreferences(
@@ -1577,6 +1587,15 @@ object AppSettings {
         }
         smartFadeEnabled.value = value
         prefs.edit().putBoolean(KEY_SMART_FADE, value).apply()
+    }
+
+    /** Turns mixing on with Astral Mix or with Automix, whichever switch was used; off turns mixing off. */
+    fun setMixer(astral: Boolean, enabled: Boolean) {
+        if (enabled) {
+            astralMixEnabled.value = astral
+            prefs.edit().putBoolean(KEY_ASTRAL_MIX, astral).apply()
+        }
+        setSmartFadeEnabled(enabled)
     }
 
     fun setHapticFeedbackEnabled(value: Boolean) {
@@ -2706,6 +2725,7 @@ object AppSettings {
     private const val KEY_SYNC_DOWNLOADED_PLAYLISTS = "sync_downloaded_playlists"
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
     private const val KEY_CROSSFADE = "crossfade_seconds"
+    private const val KEY_ASTRAL_MIX = "astral_mix"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
     private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"
     private const val KEY_AUTOMIX_ART_TRANSITION = "automix_art_transition"
