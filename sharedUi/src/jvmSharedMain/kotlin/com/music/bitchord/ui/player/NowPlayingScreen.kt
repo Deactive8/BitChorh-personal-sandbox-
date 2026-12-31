@@ -538,6 +538,9 @@ private var lastControlSpread: Dp = 0.dp
  */
 private var lastHeroSettled = false
 
+/** How much of the cover's own luminance is left in the backdrop behind a square cover's controls. */
+private const val CARD_BACKDROP_SHARE = 0.7f
+
 /**
  * How much of the sheet's travel the rest of the player has gone by before
  * the artwork arrives at the mini player: it is fully faded with this share of
@@ -1108,6 +1111,9 @@ fun NowPlayingScreen(
         pair.pinnedClip ?: retiringCanvas.takeIf { canvasRetiring }
     } else promotedCanvas?.incomingClip ?: sessionCanvas
     val staticCanvasMix = pair?.started == true && !pair.liveOutgoing
+    // Only animated art is blown out to the banner; a still cover stays square.
+    // A mix that has settled on a still for the next track goes by that track.
+    val bannerArt = fullBleedArt && canvas != null && pair?.selectedStill != true
     // A non-Spotify outgoing clip stops on its frame as the reveal begins.
     val freezeOutgoingCanvas = pair?.liveOutgoing == true && pair.freezeOutgoing
     val incomingFullWindow = !sideways && fullCanvasWindow && pair?.incomingClip?.source == CanvasSource.SPOTIFY
@@ -1160,7 +1166,9 @@ fun NowPlayingScreen(
     // off the clip's own frame where one is up, and the cover's foot otherwise.
     val frameBottomLuminance = remember(canvasFrame) { canvasFrame?.bottomBandLuminance() }
     val darkControls = rememberDarkControls(
-        frameBottomLuminance?.takeIf { canvasRendered } ?: artBottomLuminance,
+        frameBottomLuminance?.takeIf { canvasRendered }
+            // Under a square cover the controls sit on its dimmed colours.
+            ?: artBottomLuminance?.let { if (canvas == null) it * CARD_BACKDROP_SHARE else it },
     )
     // Spotify's phone presentation starts with the full control deck over its
     // video. It leaves on a Canvas tap, or after the optional idle timeout.
@@ -1622,7 +1630,7 @@ fun NowPlayingScreen(
     // A music video sits in the card's place at its own 16:9, never full bleed.
     val heroMode = !videoMode && (
         spotifyCanvasOnPhone ||
-            (fullBleedArt && playerFillsWindow(windowWidth))
+            (fullBleedArt && canvas != null && playerFillsWindow(windowWidth))
         )
 
     // Whether there's a still image to blow out — a placeholder tile is a card
@@ -1742,7 +1750,7 @@ fun NowPlayingScreen(
     // the sleeve goes from banner to thumbnail as one movement, rather than the
     // banner waiting on a threshold and then dissolving into a finished
     // thumbnail — see `sleeveRect` down in the layout.
-    val settlingToSquare = !fullBleedArt && pair?.selectedStill == true && heroIncomingStill != null
+    val settlingToSquare = pair?.selectedStill == true && heroIncomingStill != null
     val heroT = animateFloatAsState(
         targetValue = if (
             // Latched first, so a clip coming and going isn't listened for
@@ -3027,7 +3035,7 @@ fun NowPlayingScreen(
                             nowPlaying = true,
                             organicReveal = if (standby) {
                                 pair?.standbyReveal(staticHeroUnderlay != null || (matchedLiveHero && !stillMoving))
-                            } else if (fullBleedArt && heroIncomingStill != null && !stillMoving && gesturePair == null) {
+                            } else if (bannerArt && heroIncomingStill != null && !stillMoving && gesturePair == null) {
                                 pair?.outgoingStillBannerReveal(
                                     autoMixFrames,
                                     IntSize(playerBounds.width, with(density) { heroHeight.roundToPx() }),
@@ -3638,7 +3646,7 @@ fun NowPlayingScreen(
                         // card. Zero until there is a banner to be, which is to say
                         // until [heroHeight] and the player's width have been measured.
                         fun bannerShare(): Float = if (heroHeight > 0.dp && playerBounds.width > 0) {
-                            autoMixStaticSleeveShare(fullBleedArt, heroT.value, heroIncomingStill != null)
+                            autoMixStaticSleeveShare(bannerArt, heroT.value, heroIncomingStill != null)
                         } else 0f
                         // How much of the banner is on screen: its share, given up as
                         // the sleeve collapses — the same movement as the collapse
