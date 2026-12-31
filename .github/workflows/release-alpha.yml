@@ -1,0 +1,38 @@
+name: Publish alpha
+on:
+  push:
+    branches: [debug/launch-check]
+permissions:
+  contents: write
+jobs:
+  release:
+    name: Publish alpha
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+      - uses: actions/checkout@v4
+        with:
+          ref: f85b78a7872746884c7c048f1a15918cd149fc6b
+          path: app-src
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and build
+        working-directory: app-src
+        run: |
+          printf 'LASTFM_API_KEY=\nLASTFM_SECRET=\nLISTEN_TOGETHER_SERVER=\nADDON_AUTH_SERVER=\n' > local.properties
+          chmod +x gradlew
+          ./gradlew testDevDebugUnitTest assembleDevDebug
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=app-src/app/build/outputs/apk/dev/debug
+          cp $out/*arm64-v8a*.apk BitChord-1.11.1-alpha1-arm64-v8a.apk
+          cp $out/*universal*.apk BitChord-1.11.1-alpha1-universal.apk
+          gh release create v1.11.1-alpha1 BitChord-1.11.1-alpha1-*.apk --repo "$GITHUB_REPOSITORY" \
+            --target f85b78a7872746884c7c048f1a15918cd149fc6b --prerelease --title "Release 1 Alpha" --notes-file tools/release-notes.md
