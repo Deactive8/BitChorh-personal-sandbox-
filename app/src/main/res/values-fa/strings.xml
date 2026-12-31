@@ -414,8 +414,7 @@
     <string name="system">سیستم</string>
     <string name="light">روشن</string>
     <string name="dark">تیره</string>
-    <string name="full_screen_cover_art_subtitle">جلد را به‌جای قاب مربعی تا لبه‌های پخش‌کننده می‌کشاند</string>
-    <string name="portrait_cover_art">جلد ۴:۳</string>
+    <string name="full_screen_cover_art_subtitle">جلدهای متحرک را تا لبه‌های پخش‌کننده می‌کشاند. جلدهای ثابت مربعی می‌مانند</string>
     <string name="full_screen_detail_cover">جلد تمام‌صفحهٔ آلبوم/لیست پخش</string>
     <string name="full_screen_detail_cover_subtitle">جلد آلبوم‌ها و لیست‌های پخش را به‌جای قاب‌دار، تا لبه‌های صفحه می‌کشاند</string>
     <string name="show_total_duration">نمایش مدت‌زمان کل</string>
