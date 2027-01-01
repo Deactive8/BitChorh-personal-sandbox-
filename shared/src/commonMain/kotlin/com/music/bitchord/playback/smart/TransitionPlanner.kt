@@ -84,7 +84,7 @@ private const val AUTO_FALLBACK_SECONDS = 8.0
 private const val MIX_WINDOW_SECONDS = 30.0
 
 /** Below this a track would spend too much of itself transitioning to be worth planning. */
-private const val MIN_SMART_DURATION_SECONDS = 45.0
+internal const val MIN_SMART_DURATION_SECONDS = 45.0
 
 /** Leave enough incoming material after a calibrated handoff to avoid landing in its outro. */
 private const val MIN_INCOMING_CLEARANCE_SECONDS = 5.0
@@ -96,7 +96,7 @@ private val KEY_INDEX = mapOf(
 )
 
 /** Spoken word, in any of a track's title, artist or album: mixing it is never wanted. */
-private val SPOKEN_TEXT = Regex(
+internal val SPOKEN_TEXT = Regex(
     """\b(podcast|episode|audiobook|concert)\b""",
     RegexOption.IGNORE_CASE,
 )
@@ -108,7 +108,7 @@ private val SPOKEN_TEXT = Regex(
  * titles: "Live It Up", "Live Your Life", "Live While We're Young" were all
  * refused a mix, and a refused pair gets no seek-bar marker either.
  */
-private val LIVE_TEXT = Regex(
+internal val LIVE_TEXT = Regex(
     // A bracketed tag: "(Live)", "(Acoustic Live)", "[Live at Wembley]", "(Live Version)".
     """[(\[]\s*(?:[^)\]]*\s)?live(?:\s+(?:at|from|in|on|version|session|recording|performance|edit)\b[^)\]]*)?\s*[)\]]""" +
         // A dash suffix: "Song - Live", "Song – Live from the Garden".
@@ -119,7 +119,7 @@ private val LIVE_TEXT = Regex(
 )
 
 /** Whether [track] is spoken word or a live recording, which a transition leaves alone. */
-private fun isSpokenOrLive(track: TransitionTrackInfo?): Boolean {
+internal fun isSpokenOrLive(track: TransitionTrackInfo?): Boolean {
     if (track == null) return false
     if (SPOKEN_TEXT.containsMatchIn(itemText(track))) return true
     // Not the artist: there is a band called Live.
@@ -245,6 +245,19 @@ data class TransitionPlan(
      * player's own (silenced) audio and dies with it.
      */
     val echoSeconds: Double = 0.0,
+    /** Reverb sent alongside the echo out, 0..1; only Astral Mix asks for it. */
+    val echoWash: Double = 0.0,
+    /**
+     * Astral Mix only, as are the three below. The length of the outgoing loop,
+     * whose grid starts at [transitionStart]; 0 for no loop.
+     */
+    val loopSeconds: Double = 0.0,
+    /** Fade on the steady-loudness pair, a² + b² = 1, rather than the DJ fader curves. */
+    val constantPower: Boolean = false,
+    /** Hold each song's peaks, estimated between samples, under -1 dB while they overlap. */
+    val peakCeiling: Boolean = false,
+    /** How much louder the incoming song measures than the outgoing one, in dB; null if unmeasured. */
+    val loudnessDeltaDb: Double? = null,
     /** Why the policy landed where it did, when it declined to be more ambitious. */
     val policyReasons: List<String> = emptyList(),
 ) {
@@ -260,10 +273,10 @@ private fun blocked(reason: String, transitionStart: Double = 0.0, transitionEnd
         transitionEnd = transitionEnd,
     )
 
-private fun trackDurationSeconds(track: TransitionTrackInfo?): Double =
+internal fun trackDurationSeconds(track: TransitionTrackInfo?): Double =
     if (track == null || track.durationMs <= 0) 0.0 else track.durationMs / 1000.0
 
-private fun itemText(track: TransitionTrackInfo?): String =
+internal fun itemText(track: TransitionTrackInfo?): String =
     if (track == null) "" else listOf(track.title, track.artist, track.album)
         .filter { it.isNotBlank() }
         .joinToString(" ")
@@ -322,7 +335,7 @@ private fun fallbackVariantFor(
  * lands two album siblings back to back is a mix, and gets mixed; the caller
  * decides which of those it is via `albumSequential` and says so explicitly.
  */
-private fun sameAlbum(left: TransitionTrackInfo?, right: TransitionTrackInfo?): Boolean {
+internal fun sameAlbum(left: TransitionTrackInfo?, right: TransitionTrackInfo?): Boolean {
     if (left == null || right == null) return false
     if (left.albumId.isNotBlank() && left.albumId == right.albumId) return true
     return left.album.isNotBlank() && left.album == right.album && left.artist == right.artist
@@ -337,7 +350,7 @@ private fun normalizedTempoRatio(currentBpm: Double, nextBpm: Double): Double {
     return ratio
 }
 
-private fun splitKey(key: String): Pair<Int?, String?> {
+internal fun splitKey(key: String): Pair<Int?, String?> {
     val parts = key.trim().split(' ')
     return KEY_INDEX[parts.firstOrNull()] to parts.getOrNull(1)
 }
@@ -361,7 +374,7 @@ private fun harmonicallyCompatible(left: String, right: String): Boolean {
 }
 
 /** A key the analyzer was not confident about is no key at all. */
-private fun trustedKey(analysis: TrackAnalysis): String =
+internal fun trustedKey(analysis: TrackAnalysis): String =
     if (analysis.key.isBlank() || analysis.keyConfidence < 0.25) "" else analysis.key
 
 private fun nearestTimedValue(
@@ -829,7 +842,7 @@ private fun bassSwapFractionFor(
  * Answers zero for a degenerate span and for any track without a mask, so every
  * caller can set this unconditionally.
  */
-private fun plannedVocalOverlap(
+internal fun plannedVocalOverlap(
     analysis: TrackAnalysis,
     nextAnalysis: TrackAnalysis,
     transitionStart: Double,
@@ -1373,7 +1386,7 @@ private fun standardTransition(
 }
 
 /** A stale analysis paired with the wrong track is worse than no analysis at all. */
-private fun analysisReadyForTrack(analysis: TrackAnalysis, track: TransitionTrackInfo?): Boolean {
+internal fun analysisReadyForTrack(analysis: TrackAnalysis, track: TransitionTrackInfo?): Boolean {
     if (analysis.status.isBlank()) return true
     if (analysis.status != TrackAnalysis.STATUS_READY) return false
     return analysis.trackId.isBlank() || track?.id.isNullOrBlank() || analysis.trackId == track.id

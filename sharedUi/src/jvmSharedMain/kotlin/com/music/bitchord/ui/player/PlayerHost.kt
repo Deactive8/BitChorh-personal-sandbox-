@@ -22,6 +22,8 @@ import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+private val NoCustomCanvas: StateFlow<Int> = MutableStateFlow(0)
+
 /**
  * Everything the player takes from the application it is drawn in.
  *
@@ -58,6 +60,27 @@ interface PlayerHost {
 
     /** Looks a Canvas up for [song]; null is the normal answer. */
     suspend fun canvasFor(song: Song): CanvasArtwork?
+
+    /** Whether this platform can reflect a clip below itself — see [CanvasVideoSpec.reflect]. */
+    val reflectsCanvas: Boolean get() = false
+
+    /**
+     * The same reflection under a still [image] whose picture ends [line] pixels
+     * down. Both are read at draw time.
+     */
+    @Composable
+    fun StillReflection(
+        image: () -> ImageBitmap?,
+        line: () -> Float,
+        shaded: Boolean,
+        modifier: Modifier,
+    ) = Unit
+
+    /** The listener's own cover for [song], where the platform keeps any. */
+    fun customCanvas(song: Song): CanvasArtwork? = null
+
+    /** Changes when [customCanvas] might answer differently. */
+    val customCanvasRevision: StateFlow<Int> get() = NoCustomCanvas
 
     /**
      * Where [song]'s best part starts, in ms: the stretch listeners replay most,
@@ -292,8 +315,6 @@ interface PlayerSettingsSource {
     val audioQualityWifi: StateFlow<AudioQuality>
     val canvasOverCellular: StateFlow<Boolean>
     val fullBleedArtwork: StateFlow<Boolean>
-    /** Crops the full-bleed still cover to a 3:4 portrait, as a portrait animated cover is shown. */
-    val portraitCoverArt: StateFlow<Boolean>
     val showTotalDuration: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
     /** Hides the lyrics preview strip on the main and mini player screens. */
@@ -477,6 +498,8 @@ class CanvasVideoSpec(
     val onResumed: () -> Unit,
     val nowPlaying: Boolean = false,
     val organicReveal: CanvasOrganicReveal? = null,
+    val reflect: Boolean = false,
+    val shadeReflection: Boolean = true,
 )
 
 /** Audio-clock coverage, independent of the video slot's presentation alpha. */
@@ -538,6 +561,13 @@ fun CanvasArtworkPlayer(
     nowPlaying: Boolean = false,
     /** Optional spatial reveal for a compatible incoming slot. */
     organicReveal: CanvasOrganicReveal? = null,
+    /**
+     * Carries the picture on below [bottomFadeEndPx] as a blurred, upside-down
+     * reflection of itself. Only where [PlayerHost.reflectsCanvas].
+     */
+    reflect: Boolean = false,
+    /** Darkens the reflection toward its foot, for white controls over it. */
+    shadeReflection: Boolean = true,
 ) {
     PlayerPlatform.host.CanvasVideo(
         CanvasVideoSpec(
@@ -564,6 +594,8 @@ fun CanvasArtworkPlayer(
             onResumed = onResumed,
             nowPlaying = nowPlaying,
             organicReveal = organicReveal,
+            reflect = reflect,
+            shadeReflection = shadeReflection,
         ),
         modifier,
     )

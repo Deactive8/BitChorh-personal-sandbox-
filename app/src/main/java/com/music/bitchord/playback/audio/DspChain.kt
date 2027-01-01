@@ -98,6 +98,8 @@ class DspChain(
         )
 
         loudness.process(block)
+        // Astral Mix's blend level and ceiling, idle otherwise.
+        transition.finish(block)
     }
 
     @Suppress("DEPRECATION")

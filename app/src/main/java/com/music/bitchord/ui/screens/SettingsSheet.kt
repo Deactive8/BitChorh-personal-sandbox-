@@ -243,6 +243,7 @@ fun SettingsScreen(
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+    val astralMix by AppSettings.astralMixEnabled.collectAsStateWithLifecycle()
     val hapticFeedback by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
@@ -277,7 +278,6 @@ fun SettingsScreen(
     val proxyHost by AppSettings.proxyHost.collectAsStateWithLifecycle()
     val proxyPort by AppSettings.proxyPort.collectAsStateWithLifecycle()
     val fullBleedArtwork by AppSettings.fullBleedArtwork.collectAsStateWithLifecycle()
-    val portraitCoverArt by AppSettings.portraitCoverArt.collectAsStateWithLifecycle()
     val fullBleedDetailArtwork by AppSettings.fullBleedDetailArtwork.collectAsStateWithLifecycle()
     val showTotalDuration by AppSettings.showTotalDuration.collectAsStateWithLifecycle()
     val playerTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
@@ -846,11 +846,36 @@ fun SettingsScreen(
                 }
             }
             val automixTitle = stringResource(R.string.automix)
+            val astralTitle = stringResource(R.string.astral_mix)
             val artTransitionTitle = stringResource(R.string.automix_art_transition)
             val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
+            // Automix and Astral Mix are two planners for the same mixing, so only
+            // one is on at a time and the artwork options sit under that one.
+            val automixOn = smartFade && !astralMix
+            val astralOn = smartFade && astralMix
+            val mixArtworkRows: @Composable () -> Unit = {
+                val artwork by AppSettings.autoMixArtwork.collectAsStateWithLifecycle()
+                SettingsSubRow(
+                    title = artTransitionTitle,
+                    subtitle = stringResource(R.string.automix_art_transition_subtitle),
+                    checked = artwork.artTransition,
+                    onCheckedChange = AppSettings::setAutoMixArtTransition,
+                    enabled = !bitPerfectReady,
+                    subtitleEndPadding = 12.dp,
+                )
+                SettingsSubRow(
+                    title = miniArtTransitionTitle,
+                    subtitle = stringResource(R.string.automix_mini_art_transition_subtitle),
+                    checked = artwork.miniPlayerTransition,
+                    onCheckedChange = AppSettings::setAutoMixMiniPlayerTransition,
+                    enabled = !bitPerfectReady,
+                    titleMaxLines = 2,
+                    subtitleEndPadding = 12.dp,
+                )
+            }
             row(
                 automixTitle, "crossfade", "smart fade", "mix", "beta",
-                artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
+                artTransitionTitle.takeIf { automixOn }, miniArtTransitionTitle.takeIf { automixOn },
             ) {
                 BypassedByBitPerfect(bitPerfectReady) {
                     SettingsRow(
@@ -858,36 +883,38 @@ fun SettingsScreen(
                         title = automixTitle,
                         badge = stringResource(R.string.beta),
                         subtitle = stringResource(
-                            if (smartFade) R.string.automix_enabled_subtitle else R.string.automix_disabled_subtitle,
+                            if (automixOn) R.string.automix_enabled_subtitle else R.string.automix_disabled_subtitle,
                         ),
                         trailing = {
                             IosSwitch(
-                                checked = smartFade,
-                                onCheckedChange = AppSettings::setSmartFadeEnabled,
+                                checked = automixOn,
+                                onCheckedChange = { AppSettings.setMixer(astral = false, enabled = it) },
                             )
                         },
-                        onClick = { AppSettings.setSmartFadeEnabled(!smartFade) },
+                        onClick = { AppSettings.setMixer(astral = false, enabled = !automixOn) },
                     )
-                    if (smartFade) {
-                        val artwork by AppSettings.autoMixArtwork.collectAsStateWithLifecycle()
-                        SettingsSubRow(
-                            title = artTransitionTitle,
-                            subtitle = stringResource(R.string.automix_art_transition_subtitle),
-                            checked = artwork.artTransition,
-                            onCheckedChange = AppSettings::setAutoMixArtTransition,
-                            enabled = !bitPerfectReady,
-                            subtitleEndPadding = 12.dp,
-                        )
-                        SettingsSubRow(
-                            title = miniArtTransitionTitle,
-                            subtitle = stringResource(R.string.automix_mini_art_transition_subtitle),
-                            checked = artwork.miniPlayerTransition,
-                            onCheckedChange = AppSettings::setAutoMixMiniPlayerTransition,
-                            enabled = !bitPerfectReady,
-                            titleMaxLines = 2,
-                            subtitleEndPadding = 12.dp,
-                        )
-                    }
+                    if (automixOn) mixArtworkRows()
+                }
+            }
+            row(
+                astralTitle, "crossfade", "mix", "beta",
+                artTransitionTitle.takeIf { astralOn }, miniArtTransitionTitle.takeIf { astralOn },
+            ) {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.Waves,
+                        title = astralTitle,
+                        badge = stringResource(R.string.beta),
+                        subtitle = stringResource(R.string.astral_mix_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = astralOn,
+                                onCheckedChange = { AppSettings.setMixer(astral = true, enabled = it) },
+                            )
+                        },
+                        onClick = { AppSettings.setMixer(astral = true, enabled = !astralOn) },
+                    )
+                    if (astralOn) mixArtworkRows()
                 }
             }
             // Karaoke is opt-in while in beta: it works every song out on the phone as it
@@ -1359,19 +1386,6 @@ fun SettingsScreen(
                         },
                         onClick = { AppSettings.setFullBleedArtwork(!fullBleedArtwork) },
                     )
-                }
-                // Qualifies the full-screen cover rather than standing on its
-                // own, so one line under it and only while it is on: a card
-                // sleeve has no banner to reshape.
-                if (fullBleedArtwork) {
-                    val portraitCoverArtTitle = stringResource(R.string.portrait_cover_art)
-                    row(portraitCoverArtTitle, "4:3", "3:4", "portrait", "artwork", "cover", divided = false) {
-                        SettingsSubRow(
-                            title = portraitCoverArtTitle,
-                            checked = portraitCoverArt,
-                            onCheckedChange = AppSettings::setPortraitCoverArt,
-                        )
-                    }
                 }
             }
             // Listed at every width: the page itself keeps the framed sleeve

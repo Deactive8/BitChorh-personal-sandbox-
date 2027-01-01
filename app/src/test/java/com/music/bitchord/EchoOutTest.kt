@@ -68,4 +68,16 @@ class EchoOutTest {
         val input = FloatArray(300) { 0.25f }
         assertArrayEquals(input, run(filter, input), 0f)
     }
+
+    @Test
+    fun `a wash rings between the echo's repeats`() {
+        fun between(wash: Float): FloatArray {
+            val filter = processor()
+            filter.setEcho(delaySeconds = 0.1f, send = 1f, dry = 1f, wash = wash)
+            run(filter, FloatArray(100))
+            return run(filter, FloatArray(100).also { it[0] = 1f }).copyOfRange(1, 100)
+        }
+        assertTrue("silent until the first repeat without a wash", between(0f).all { it == 0f })
+        assertTrue("reverb fills the gap with one", between(1f).any { it != 0f })
+    }
 }

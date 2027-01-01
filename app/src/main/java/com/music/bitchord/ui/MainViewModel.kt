@@ -34,6 +34,7 @@ import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.data.custom.CustomMedia
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -426,10 +427,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             emptySet()
         }
+        // The listener's own file wins over everything, and needs no source ticked.
+        val custom = if (AppSettings.syncedLyrics.value) CustomMedia.lyricsFile(videoId, title, artist) else null
         val key = lyricsLookupKey(
             videoId, sources, AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
-        )
-        if (lyricsFor == key) return
+        ) + custom?.name.orEmpty()
+        if (lyricsFor == key) {
+            // Custom lyrics don't wait for a duration, but picking an online
+            // source afterwards needs it to match the right recording.
+            currentLyricsRequest?.takeIf { it.videoId == videoId && it.durationMs <= 0L && durationMs > 0L }
+                ?.let { currentLyricsRequest = it.copy(durationMs = durationMs) }
+            return
+        }
         // The duration lands a beat after the track, and a database match needs
         // it. Turned away here rather than inside the job below: claiming the
         // lookup first and giving it up asynchronously means the very re-trigger
@@ -437,7 +446,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // dropped as a duplicate, and leave the track marked as being looked up
         // by nobody — which is what left a paused track loading for ever, since
         // pausing is when the duration is most likely to arrive a frame late.
-        if (localUri == null && durationMs <= 0L) return
+        if (custom == null && localUri == null && durationMs <= 0L) return
         lyricsFor = key
         lyricsGeneration += 1
         val generation = lyricsGeneration
@@ -451,7 +460,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyrics.value = null
         _lyricsSource.value = null
         lyricsJob?.cancel()
-        if (sources.isEmpty()) {
+        if (sources.isEmpty() && custom == null) {
             // Switched off, or every source unticked. Nothing to look up, and
             // nothing to say about it — the player drops the lyric strip
             // rather than reporting a track with no lyrics.
@@ -470,6 +479,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // on them would cost every such file the synced lyrics it got
             // before the file's own words were read at all.
             var embeddedPlain: List<LyricLine>? = null
+            val mine = custom?.let { CustomMedia.readLyrics(it) }
+            if (mine != null) {
+                _lyrics.value = mine
+                // No online source to credit.
+                _lyricsSource.value = null
+                _lyricsChecked.value = true
+                return@launch
+            }
+            if (sources.isEmpty()) {
+                _lyricsChecked.value = true
+                return@launch
+            }
             if (localUri != null) {
                 EmbeddedLyrics.forUri(getApplication(), localUri)?.let { embedded ->
                     _lyrics.value = embedded

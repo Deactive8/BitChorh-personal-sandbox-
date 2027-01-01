@@ -203,6 +203,7 @@ class AnalysisStore(
         val tailBeats: StoredBeats? = null,
         val vocalWindows: List<StoredCurve> = emptyList(),
         val levelWindows: List<StoredCurve> = emptyList(),
+        val loudnessLufs: Double? = null,
     ) {
         fun toAnalysis(trackId: String) = TrackAnalysis(
             status = TrackAnalysis.STATUS_READY,
@@ -233,6 +234,7 @@ class AnalysisStore(
             tailBeats = tailBeats?.toSide(),
             vocalWindows = vocalWindows.map { it.toWindow() },
             levelWindows = levelWindows.map { it.toWindow() },
+            loudnessLufs = loudnessLufs,
         )
 
         companion object {
@@ -263,6 +265,7 @@ class AnalysisStore(
                 tailBeats = analysis.tailBeats?.let(StoredBeats::of),
                 vocalWindows = analysis.vocalWindows.map(StoredCurve::of),
                 levelWindows = analysis.levelWindows.map(StoredCurve::of),
+                loudnessLufs = analysis.loudnessLufs?.let(::round),
             )
         }
     }

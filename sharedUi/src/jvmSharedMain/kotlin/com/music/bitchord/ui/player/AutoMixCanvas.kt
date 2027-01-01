@@ -202,13 +202,15 @@ internal fun rememberAutoMixCanvasPair(
     val cellular by PlayerSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val spotifyDisabled by PlayerSettings.disableSpotifyCanvas.collectAsStateWithLifecycle()
     val spotifyFirst by PlayerSettings.prioritizeSpotifyCanvas.collectAsStateWithLifecycle()
+    val customRevision by host.customCanvasRevision.collectAsStateWithLifecycle()
     val foreground = rememberIsForeground()
     val allowed = enabled && (metered != true || cellular) && foreground && isPlaying
     val currentEntry by rememberUpdatedState(entry)
     val currentQueue by rememberUpdatedState(queue)
     val pair = remember(feed) { AutoMixCanvasPair() }
     val canvasAllowed = enabled && (metered != true || cellular)
-    LaunchedEffect(canvasAllowed, spotifyDisabled, spotifyFirst, landscape, fullWindow, fullBleed) {
+    // A clip carried over from a mix must not outlive a change to the listener's own.
+    LaunchedEffect(canvasAllowed, spotifyDisabled, spotifyFirst, landscape, fullWindow, fullBleed, customRevision) {
         pair.invalidatePromotion()
     }
     // Rotation and layout changes cancel the effect, but cannot prepare the same generation again.

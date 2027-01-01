@@ -26,7 +26,10 @@ import com.music.bitchord.playback.loopmix.LoopMixSession
 import com.music.bitchord.playback.loopmix.LoopRegion
 import com.music.bitchord.playback.smart.CrossfadeMode
 import com.music.bitchord.playback.smart.LoopMix
+import com.music.bitchord.playback.smart.ASTRAL_LOOP_CUT_AT
+import com.music.bitchord.playback.smart.ASTRAL_MAX_MATCH_DB
 import com.music.bitchord.playback.smart.FILTER_ECHO_AT
+import com.music.bitchord.playback.smart.describeAstralMix
 import com.music.bitchord.playback.smart.FilterTransitionVariant
 import com.music.bitchord.playback.smart.MixWaveform
 import com.music.bitchord.playback.smart.TrackAnalysis
@@ -34,6 +37,7 @@ import com.music.bitchord.playback.smart.TransitionPlan
 import com.music.bitchord.playback.smart.TransitionStyle
 import com.music.bitchord.playback.smart.TransitionTrackInfo
 import com.music.bitchord.playback.smart.echoTailSeconds
+import com.music.bitchord.playback.smart.planAstralMix
 import com.music.bitchord.playback.smart.planTransition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +47,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.min
+import kotlin.math.log10
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -164,6 +170,8 @@ class CrossfadeController(
      * equal-power blend this class ran before.
      */
     private val filters: TransitionFilters = TransitionFilters.None,
+    /** The loudness normalization gain a track is played with, linear; 1 when there is none. */
+    private val levelGainFor: (String) -> Float = { 1f },
     /**
      * Whether a decode and inference for a media item is running right now.
      * Only feeds the stats line — nothing about a transition waits on it.
@@ -421,6 +429,17 @@ class CrossfadeController(
         lockPhase: Boolean = false,
         /** The plan's echo time; 0 for no echo out. */
         echoSeconds: Double = 0.0,
+        /** Reverb sent with the echo, 0..1. */
+        echoWash: Double = 0.0,
+        /** The outgoing loop's length, 0 for none, and the bar line its grid starts on. */
+        loopSeconds: Double = 0.0,
+        val loopAnchorUs: Long = 0L,
+        /** Fade on the steady-loudness pair rather than the DJ curves. */
+        val constantPower: Boolean = false,
+        /** Hold both songs' true peaks under -1 dB for the blend. */
+        val peakCeiling: Boolean = false,
+        /** How much louder the incoming song is, as played, in dB. */
+        matchDb: Double = 0.0,
     ) {
         private val grid = if (advanced && beats >= 2.0) beats else 0.0
         val clash = vocalOverlap.coerceIn(0.0, 1.0)
@@ -428,6 +447,22 @@ class CrossfadeController(
         /** Echo the outgoing track out rather than fading or filtering it away. Needs the grid it repeats on. */
         val echo = grid > 0 && echoSeconds > 0.0
         val echoSecondsF = echoSeconds.toFloat()
+
+        val loop = grid > 0 && loopSeconds > 0.0
+        val loopSecondsF = loopSeconds.toFloat()
+
+        /** The louder side is brought down to the quieter, never the other way, by at most 6 dB. */
+        private val incomingMatch = if (matchDb > 0) 10.0.pow(-min(matchDb, MAX_MATCH_DB) / 20).toFloat() else 1f
+        private val outgoingMatch = if (matchDb < 0) 10.0.pow(-min(-matchDb, MAX_MATCH_DB) / 20).toFloat() else 1f
+
+        /** The incoming song comes back to its own level over the second half. */
+        fun incomingTrimAt(progress: Float): Float =
+            incomingMatch + (1f - incomingMatch) * (progress * 2f - 1f).coerceIn(0f, 1f)
+
+        /** The outgoing one is brought down over the first half. */
+        fun outgoingTrimAt(progress: Float): Float =
+            1f - (1f - outgoingMatch) * (progress * 2f).coerceIn(0f, 1f)
+        val echoWashF = echoWash.toFloat()
 
         /** How long the repeats ring after the dry signal goes, in ms. */
         val echoTailMs = (echoTailSeconds(echoSeconds) * 1000).toFloat()
@@ -454,7 +489,7 @@ class CrossfadeController(
             when (filterVariant) {
                 FilterTransitionVariant.SWEEP -> FILTER_BASS_SWAP_AT
                 FilterTransitionVariant.BASS_HANDOFF -> 0.43
-                FilterTransitionVariant.ECHO_RIDE -> 0.58
+                FilterTransitionVariant.ECHO_RIDE -> if (loop) ASTRAL_LOOP_CUT_AT else 0.58
             },
         )
         val filterSwapAtF = filterSwapAt.toFloat()
@@ -466,7 +501,7 @@ class CrossfadeController(
          * across the beat before it, so what repeats is that one beat — the
          * DJ move of hitting echo on the last beat and pulling the fader.
          */
-        val echoAt = onBar(FILTER_ECHO_AT)
+        val echoAt = onBar(if (loop) ASTRAL_LOOP_CUT_AT else FILTER_ECHO_AT)
         val echoFrom = if (grid > 0) echoAt - 1.0 / grid else echoAt
         val echoKill = if (grid > 0) ECHO_KILL_BEATS / grid else 0.0
 
@@ -1191,7 +1226,18 @@ class CrossfadeController(
         // The DJ planner is Automix now; there is no separate mode switch.
         val advanced = true
 
-        val plan = planTransition(
+        // Astral Mix is a second planner over the same analysis; everything that
+        // renders a plan is shared with Automix.
+        val astral = AppSettings.astralMixEnabled.value
+        val plan = if (astral) planAstralMix(
+            analysis = currentAnalysis,
+            nextAnalysis = nextAnalysis,
+            currentTrack = currentItem.toTransitionInfo(duration),
+            nextTrack = nextItem.toTransitionInfo(nextDuration),
+            currentTime = player.currentPosition / 1000.0,
+            duration = duration / 1000.0,
+            albumSequential = !player.shuffleModeEnabled,
+        ).plan else planTransition(
             analysis = currentAnalysis,
             nextAnalysis = nextAnalysis,
             currentTrack = currentItem.toTransitionInfo(duration),
@@ -1221,10 +1267,13 @@ class CrossfadeController(
 
         lastSmartPlan = plan
         lastSmartPlanStartMs = (plan.transitionStart * 1000).roundToLong()
+        lastSmartPlanKey = "${currentItem.mediaId}->${nextItem.mediaId}"
+        lastSmartLevelGapDb = playedLoudnessGap(plan, currentItem, nextItem)
         publishMixPreview(currentItem, nextItem, duration, nextDuration, currentAnalysis, nextAnalysis, analysisState, plan, advanced)
 
         // The loop mix first: a pair it can do never reaches the blend below.
-        val loop = loopPlanFor(
+        // It is Automix's own, so Astral Mix goes straight to its plan.
+        val loop = if (astral) null else loopPlanFor(
             player, currentItem, nextItem, currentAnalysis, nextAnalysis, duration, nextDuration, analysisState,
         )
         if (loop != null && nextStreamReady(nextItem)) {
@@ -1345,12 +1394,23 @@ class CrossfadeController(
             playbackRate = plan.incomingPlaybackRate,
             outgoingRate = plan.outgoingPlaybackRate,
             beatMs = beatMs,
-            renderStyle = renderFor(plan, advanced),
+            renderStyle = renderFor(plan, advanced, playedLoudnessGap(plan, currentItem, nextItem)),
             plan = plan,
         )
     }
 
-    private fun renderFor(plan: TransitionPlan, advanced: Boolean) = Render(
+    /**
+     * The plan's loudness gap as the two songs will actually be played:
+     * normalization, where it is on, has already closed most of it.
+     */
+    private fun playedLoudnessGap(plan: TransitionPlan, outgoing: MediaItem, incoming: MediaItem): Double {
+        val measured = plan.loudnessDeltaDb ?: return 0.0
+        val outGain = levelGainFor(outgoing.mediaId).coerceAtLeast(0.01f)
+        val inGain = levelGainFor(incoming.mediaId).coerceAtLeast(0.01f)
+        return measured + 20 * log10((inGain / outGain).toDouble())
+    }
+
+    private fun renderFor(plan: TransitionPlan, advanced: Boolean, matchDb: Double = 0.0) = Render(
         style = plan.transitionStyle,
         bassSwap = plan.bassSwap,
         bassSwapFraction = plan.bassSwapFraction,
@@ -1361,6 +1421,12 @@ class CrossfadeController(
         beats = if (plan.beatSeconds > 0) plan.fadeSeconds / plan.beatSeconds else 0.0,
         lockPhase = plan.phaseLock,
         echoSeconds = plan.echoSeconds,
+        echoWash = plan.echoWash,
+        loopSeconds = plan.loopSeconds,
+        loopAnchorUs = (plan.transitionStart * 1_000_000).roundToLong(),
+        constantPower = plan.constantPower,
+        peakCeiling = plan.peakCeiling,
+        matchDb = matchDb,
     )
 
     /**
@@ -1580,6 +1646,14 @@ class CrossfadeController(
         val afterId = if (after in 0 until out.mediaItemCount) out.getMediaItemAt(after).mediaId else null
         onArmIncoming(inItem, afterId)
         // Buffers without sounding. Started for real in [startFade].
+        // Astral Mix's level and loop go on before anything is written: the
+        // incoming sink buffers ahead as soon as it is prepared, and the
+        // outgoing one is seconds ahead of the speaker already.
+        if (render.peakCeiling) {
+            tracks.incomingTrim(render.incomingTrimAt(0f), true)
+            tracks.outgoingTrim(1f, true)
+        }
+        if (render.loop) tracks.outgoingLoop(render.loopSecondsF, render.loopAnchorUs)
         into.playWhenReady = false
         into.prepare()
         if (smart && plan != null) {
@@ -1785,6 +1859,8 @@ class CrossfadeController(
         incomingAnalysis = into.currentMediaItem?.let(analysisFor) ?: TrackAnalysis()
 
         Log.d(TAG, "blend start at cue=${into.currentPosition}ms out=${out.currentPosition}ms")
+        blendProgress = 0.0
+        blendSpanSeconds = fadeMs / 1000.0
 
         // Published before the mix flag, in the same tick: the scrubber shows
         // the old sheen for a mix flag with no blend beside it, and would flash
@@ -1953,6 +2029,8 @@ class CrossfadeController(
             ((span - it).toFloat() / span).coerceIn(0f, 1f)
         } ?: 0f
         val progress = maxOf(incomingProgress, endDrivenProgress)
+        blendProgress = progress.toDouble()
+        blendSpanSeconds = wallSpan / 1000.0
 
         // Before the handoff the session is still the outgoing player, so a
         // failure on the incoming one would otherwise go unheard: its position
@@ -3004,6 +3082,14 @@ class CrossfadeController(
     private var lastSmartPlan: TransitionPlan? = null
     private var lastSmartPlanStartMs = 0L
 
+    /** The pair [lastSmartPlan] was made for, and how much louder its next song plays. */
+    private var lastSmartPlanKey: String? = null
+    private var lastSmartLevelGapDb = 0.0
+
+    /** How far through the running blend is, and how long it lasts. */
+    private var blendProgress = 0.0
+    private var blendSpanSeconds = 0.0
+
     /**
      * The detailed Automix line under the stream stats: both songs' analysis
      * while it waits, then the planned mix and why a pair isn't beatmatched.
@@ -3019,6 +3105,18 @@ class CrossfadeController(
     }
 
     private fun describeAutomix(player: ExoPlayer, item: MediaItem): String {
+        val astral = AppSettings.astralMixEnabled.value
+        // Mid-blend the planner is quiet, so the line follows the plan being played.
+        val flying = planInFlight
+        if (flying != null && (phase == Phase.ARMING || phase == Phase.FADING)) {
+            describeAstralMix(
+                plan = flying,
+                inSeconds = ((lastSmartPlanStartMs - player.currentPosition) / 1000.0).coerceAtLeast(0.0),
+                progress = blendProgress.takeIf { phase == Phase.FADING },
+                spanSeconds = blendSpanSeconds,
+                levelGapDb = lastSmartLevelGapDb,
+            )?.let { return it }
+        }
         val session = loopSession
         if (session != null) {
             val m = session.mixSeconds(System.nanoTime(), outgoing?.isPlaying ?: false)
@@ -3034,13 +3132,29 @@ class CrossfadeController(
         }
         val nextIndex = player.nextMediaItemIndex
         val next = if (nextIndex == C.INDEX_UNSET) null else player.getMediaItemAt(nextIndex)
-        val planned = loopPlanned
+        if (astral && next != null) {
+            if (BitPerfectOutput.status.value.active) return "Astral Mix · off with bit-perfect output"
+            if (player.repeatMode == Player.REPEAT_MODE_ONE) return "Astral Mix · off while one song repeats"
+            if (next.isVideoOrigin) return "Astral Mix · no mix · next is a video"
+            val plan = lastSmartPlan
+            // Until both songs are measured, their analysis status says more than the stand-in fade.
+            if (plan != null && lastSmartPlanKey == "${item.mediaId}->${next.mediaId}" &&
+                "analysis-not-ready" !in plan.policyReasons
+            ) {
+                describeAstralMix(
+                    plan = plan,
+                    inSeconds = ((lastSmartPlanStartMs - player.currentPosition) / 1000.0).coerceAtLeast(0.0),
+                    levelGapDb = lastSmartLevelGapDb,
+                )?.let { return it }
+            }
+        }
+        val planned = loopPlanned.takeUnless { astral }
         if (planned != null && next != null && loopPlanKey?.startsWith("${item.mediaId}->${next.mediaId}|") == true) {
             val inSeconds = (planned.out.loopStart - player.currentPosition / 1000.0).coerceAtLeast(0.0)
             return "Automix · loop mix in ${ceil(inSeconds).toInt()} s · ${describeLoop(planned)}"
         }
         val plan = lastSmartPlan
-        if (plan != null && !plan.blocked && next != null && AppSettings.smartTransitionWindow.value != null) {
+        if (!astral && plan != null && !plan.blocked && next != null && AppSettings.smartTransitionWindow.value != null) {
             val inSeconds = ((lastSmartPlanStartMs - player.currentPosition) / 1000.0).coerceAtLeast(0.0)
             val whenText = if (inSeconds > 0) "in ${ceil(inSeconds).toInt()} s" else "now"
             val bars = if (plan.beatSeconds > 0) (plan.fadeSeconds / (4 * plan.beatSeconds)).roundToInt() else 0
@@ -3072,7 +3186,8 @@ class CrossfadeController(
             val refining = if (state == TrackAnalysisState.REFINING) ", refining" else ""
             return "analysed (${bpm.roundToInt()} BPM$key, $grid ${"%.2f".format(Locale.ROOT, confidence)}$refining)"
         }
-        return "Automix · this song: ${label(item, true)} · next: ${label(next, false)}"
+        val mixer = if (astral) "Astral Mix" else "Automix"
+        return "$mixer · this song: ${label(item, true)} · next: ${label(next, false)}"
     }
 
     // ---- Lifecycle of a transition -----------------------------------------
@@ -3259,12 +3374,27 @@ class CrossfadeController(
         override fun outgoingLeadMs(): Long =
             if (handedOff) filters.outgoingLeadMs() else filters.incomingLeadMs()
 
-        override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float) {
+        override fun outgoingLoop(seconds: Float, anchorUs: Long) {
+            if (!aimOutgoing) return
+            if (handedOff) filters.outgoingLoop(seconds, anchorUs) else filters.incomingLoop(seconds, anchorUs)
+        }
+
+        override fun incomingTrim(gain: Float, ceiling: Boolean) {
+            if (!aimIncoming) return
+            if (handedOff) filters.incomingTrim(gain, ceiling) else filters.outgoingTrim(gain, ceiling)
+        }
+
+        override fun outgoingTrim(gain: Float, ceiling: Boolean) {
+            if (!aimOutgoing) return
+            if (handedOff) filters.outgoingTrim(gain, ceiling) else filters.incomingTrim(gain, ceiling)
+        }
+
+        override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float) {
             if (!aimOutgoing) return
             if (handedOff) {
-                filters.outgoingEcho(delaySeconds, send, dry)
+                filters.outgoingEcho(delaySeconds, send, dry, wash)
             } else {
-                filters.incomingEcho(delaySeconds, send, dry)
+                filters.incomingEcho(delaySeconds, send, dry, wash)
             }
         }
     }
@@ -3345,6 +3475,11 @@ class CrossfadeController(
             TransitionStyle.EQUAL_POWER -> rideVocalSeparation(progress)
         }
         if (render.echo) rideEchoOut(progress)
+        if (render.loop) tracks.outgoingLoop(render.loopSecondsF, render.loopAnchorUs)
+        if (render.peakCeiling) {
+            tracks.incomingTrim(render.incomingTrimAt(progress), true)
+            tracks.outgoingTrim(render.outgoingTrimAt(progress), true)
+        }
     }
 
     /**
@@ -3360,10 +3495,17 @@ class CrossfadeController(
     private fun rideEchoOut(progress: Float) {
         val p = progress.toDouble()
         val handover = ((p - (render.echoAt - render.swapWidth)) / render.swapWidth).coerceIn(0.0, 1.0)
-        tracks.outgoing(TransitionFilterProcessor.OPEN_HZ, bassCutoff(handover))
+        val corner = if (render.loop) {
+            // The loop thins out as it goes round: a high-pass sweeping up to the cut.
+            val swept = ((p - LOOP_SWEEP_FROM) / (render.echoAt - LOOP_SWEEP_FROM)).coerceIn(0.0, 1.0)
+            maxOf(bassCutoff(handover), glide(TransitionFilterProcessor.OFF_HZ.toDouble(), LOOP_SWEEP_HZ, swept).toFloat())
+        } else {
+            bassCutoff(handover)
+        }
+        tracks.outgoing(TransitionFilterProcessor.OPEN_HZ, corner)
         if (p < render.echoFrom) return
         val send = if (p >= render.echoAt) 0.0 else (p - render.echoFrom) / (render.echoAt - render.echoFrom)
-        tracks.outgoingEcho(render.echoSecondsF, send.toFloat(), echoDry(progress))
+        tracks.outgoingEcho(render.echoSecondsF, send.toFloat(), echoDry(progress), render.echoWashF)
     }
 
     /** The outgoing dry level in an echo out: whole until the echo beat, gone a fraction of a beat after. */
@@ -3660,6 +3802,9 @@ class CrossfadeController(
      */
     private fun mixRise(progress: Float): Float {
         if (!render.advanced) return riseGain(progress)
+        // A loop out keeps the next song well back until the cut.
+        if (render.loop) return riseGain(progress * progress)
+        if (render.constantPower) return riseGain(progress)
         val styled = when (render.style) {
             TransitionStyle.DJ_BLEND ->
                 if (render.bassSwap) held(riseGain(progress), riseGain(progress / render.swapAtF)) else riseGain(progress)
@@ -3684,6 +3829,7 @@ class CrossfadeController(
         // The fader carries the repeats too, so an echo out leaves it up and
         // fades the dry signal in the chain instead — see [rideEchoOut].
         if (render.echo) return 1f
+        if (render.constantPower) return fallGain(progress)
         val styled = when (render.style) {
             TransitionStyle.DJ_BLEND -> {
                 if (!render.bassSwap) {
@@ -4035,6 +4181,13 @@ class CrossfadeController(
          * gets dropped.
          */
         const val ARM_LEAD_MS = 4_000L
+
+        /** The furthest Astral Mix turns one side down to match the other. */
+        const val MAX_MATCH_DB = ASTRAL_MAX_MATCH_DB
+
+        /** Where a loop out's high-pass starts to climb, and where it gets to. */
+        const val LOOP_SWEEP_FROM = 0.25
+        const val LOOP_SWEEP_HZ = 1_200.0
 
         /**
          * The earliest, in wall-clock ms before the next item starts, that

@@ -939,6 +939,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     private class Structural(
         val features: TrackFeatures.Features?,
         val decodedShort: Boolean = false,
+        val loudness: Double? = null,
     )
 
     /**
@@ -1022,13 +1023,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             return Structural(null, decodedShort = true)
         }
 
+        // Off the full-rate audio, before it is resampled for the DSP.
+        val loudness = Loudness.integratedLufs(pcm.samples, pcm.sampleRate.toDouble())
+
         val samples = if (abs(pcm.sampleRate - structRate) > 1.0) {
             TrackFeatures.resample(pcm.samples, pcm.sampleRate, structRate) ?: return Structural(null)
         } else {
             pcm.samples
         }
 
-        return Structural(TrackFeatures.analyze(samples, effectiveDuration))
+        return Structural(TrackFeatures.analyze(samples, effectiveDuration), loudness = loudness)
     }
 
     /**
@@ -1165,6 +1169,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 tailBeats = tailSide,
                 vocalWindows = regions.mapNotNull { it.vocalWindow },
                 levelWindows = regions.mapNotNull { it.levelWindow },
+                loudnessLufs = structural.loudness,
             ),
         )
     }

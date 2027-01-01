@@ -18,6 +18,7 @@ import androidx.media3.session.SessionToken
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.R
 import com.music.bitchord.data.LikeState
+import com.music.bitchord.data.custom.CustomMedia
 import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -51,8 +52,11 @@ import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
 import java.security.interfaces.ECPublicKey
 import java.util.concurrent.ConcurrentHashMap
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -268,6 +272,13 @@ object LanConnect {
      */
     private suspend fun answerLyrics(from: String, request: LyricsRequest) {
         if (!isPortable(request.id)) return
+        // The listener's own lyrics for the track are the answer the computer should get too.
+        CustomMedia.lyricsFor(request.id, request.title, request.artist)?.let { lines ->
+            sessions[from]?.send(
+                LyricsAnswer(id = request.id, found = true, label = "Your lyrics", lines = lines.map { it.toWire() }),
+            )
+            return
+        }
         val result = runCatching {
             LyricsRepository.recent(request.id)?.let { pending -> runCatching { pending.await() }.getOrNull() }
                 ?: LyricsRepository.lyrics(
@@ -382,7 +393,10 @@ object LanConnect {
         scope.launch {
             val started = listOf(ConnectProtocol.DEFAULT_PORT, 0).firstNotNullOfOrNull { candidate ->
                 runCatching {
-                    embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
+                    // CIO binds in the background, where a taken port can't be
+                    // caught, so it is tried here first.
+                    if (candidate != 0) ServerSocket().use { it.bind(InetSocketAddress("0.0.0.0", candidate)) }
+                    embeddedServer(CIO, port = candidate, host = "0.0.0.0", parentCoroutineContext = serverContext()) {
                         install(WebSockets) {
                             pingPeriod = 10.seconds
                             timeout = 25.seconds
@@ -409,6 +423,10 @@ object LanConnect {
             withContext(Dispatchers.Main) { registerNsd() }
         }
     }
+
+    /** Keeps a failure inside the server from taking the app down with it. */
+    private fun serverContext() =
+        SupervisorJob() + CoroutineExceptionHandler { _, e -> Log.w(TAG, "server failed: ${e.message}") }
 
     private fun stop() {
         _enabled.value = false

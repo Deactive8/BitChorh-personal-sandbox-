@@ -111,6 +111,7 @@ import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.custom.CustomMedia
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -2562,11 +2563,23 @@ class PlaybackService : MediaLibraryService() {
 
                 override fun outgoingLeadMs(): Long = spareFilter.leadUs / 1000
 
-                override fun incomingEcho(delaySeconds: Float, send: Float, dry: Float) =
-                    activeFilter.setEcho(delaySeconds, send, dry)
+                override fun incomingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float) =
+                    activeFilter.setEcho(delaySeconds, send, dry, wash)
 
-                override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float) =
-                    spareFilter.setEcho(delaySeconds, send, dry)
+                override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float) =
+                    spareFilter.setEcho(delaySeconds, send, dry, wash)
+
+                override fun incomingLoop(seconds: Float, anchorUs: Long) =
+                    activeFilter.setLoop(seconds, anchorUs)
+
+                override fun outgoingLoop(seconds: Float, anchorUs: Long) =
+                    spareFilter.setLoop(seconds, anchorUs)
+
+                override fun incomingTrim(gain: Float, ceiling: Boolean) =
+                    activeFilter.setTrim(gain, ceiling)
+
+                override fun outgoingTrim(gain: Float, ceiling: Boolean) =
+                    spareFilter.setTrim(gain, ceiling)
 
                 override fun parkEchoes() {
                     transitionFilterA.parkEcho()
@@ -2574,6 +2587,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             },
             analysisRunningFor = { item -> trackAnalyzer.isAnalysing(item.mediaId) },
+            levelGainFor = ::loudnessGainFor,
             // The standby is still the spare when this runs — it only becomes
             // the session player at the handoff — so the incoming track is
             // levelled on its own sink before it renders a frame, and the
@@ -2637,8 +2651,9 @@ class PlaybackService : MediaLibraryService() {
         val song = item.toSong()
         return kotlinx.coroutines.withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) {
             // Only timed lines say when a loop is sung; the file's plain words can't.
-            song.localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
-                ?.takeIf(EmbeddedLyrics::isSynced)
+            CustomMedia.lyricsFor(song.videoId, song.title, song.artist)
+                ?: song.localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
+                    ?.takeIf(EmbeddedLyrics::isSynced)
                 ?: LyricsRepository.lyrics(
                     videoId = song.videoId,
                     title = song.title,
@@ -8722,6 +8737,10 @@ class PlaybackService : MediaLibraryService() {
                 loadLyricsForCurrentTrack()
             }
         }
+        // The listener added or removed their own lyrics.
+        scope.launch {
+            CustomMedia.lyricsRevision.drop(1).collect { loadLyricsForCurrentTrack() }
+        }
         scope.launch {
             AppSettings.spatialAudio.collect { applySpatialAudioEnabled() }
         }
@@ -9495,7 +9514,9 @@ class PlaybackService : MediaLibraryService() {
             val embedded = localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
             // The file's plain words don't end the lookup: a source may have
             // them synced, which is all a lock-screen line can follow.
-            var lines: List<LyricLine>? = embedded?.takeIf(EmbeddedLyrics::isSynced)
+            var lines: List<LyricLine>? =
+                CustomMedia.lyricsFor(currentSong.videoId, currentSong.title, currentSong.artist)
+                    ?: embedded?.takeIf(EmbeddedLyrics::isSynced)
             if (lines == null) {
                 val found = LyricsRepository.lyrics(
                     videoId = currentSong.videoId,

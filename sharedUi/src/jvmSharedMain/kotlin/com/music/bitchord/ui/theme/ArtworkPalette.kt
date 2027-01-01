@@ -152,6 +152,16 @@ fun rememberArtworkTopBandLuminance(
     artPx: Int = CARD_ART_PX,
 ): Float? = rememberArtworkSeed(imageUrl, artPx)?.topBandLuminance
 
+/** Relative luminance of the artwork's bottom band, which the player's controls sit under. */
+@Composable
+fun rememberArtworkBottomLuminance(
+    imageUrl: String?,
+    artPx: Int = CARD_ART_PX,
+): Float? = rememberArtworkSeed(imageUrl, artPx)?.edge?.let { relativeLuminance(it.toArgb()) }
+
+/** [averageRelativeLuminance] of this picture's bottom band. */
+internal fun ImageBitmap.bottomBandLuminance(): Float = relativeLuminance(bottomEdgeColor().toArgb())
+
 @Composable
 private fun rememberArtworkSeed(imageUrl: String?, artPx: Int): Seed? {
     val context = LocalPlatformContext.current
