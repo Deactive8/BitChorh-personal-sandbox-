@@ -2569,12 +2569,25 @@ class PlaybackService : MediaLibraryService() {
                 override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float, wash: Float) =
                     spareFilter.setEcho(delaySeconds, send, dry, wash)
 
+                override fun incomingLoop(seconds: Float, anchorUs: Long) =
+                    activeFilter.setLoop(seconds, anchorUs)
+
+                override fun outgoingLoop(seconds: Float, anchorUs: Long) =
+                    spareFilter.setLoop(seconds, anchorUs)
+
+                override fun incomingTrim(gain: Float, ceiling: Boolean) =
+                    activeFilter.setTrim(gain, ceiling)
+
+                override fun outgoingTrim(gain: Float, ceiling: Boolean) =
+                    spareFilter.setTrim(gain, ceiling)
+
                 override fun parkEchoes() {
                     transitionFilterA.parkEcho()
                     transitionFilterB.parkEcho()
                 }
             },
             analysisRunningFor = { item -> trackAnalyzer.isAnalysing(item.mediaId) },
+            levelGainFor = ::loudnessGainFor,
             // The standby is still the spare when this runs — it only becomes
             // the session player at the handoff — so the incoming track is
             // levelled on its own sink before it renders a frame, and the

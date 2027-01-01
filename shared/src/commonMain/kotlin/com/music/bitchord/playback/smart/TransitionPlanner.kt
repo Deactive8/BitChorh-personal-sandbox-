@@ -247,6 +247,17 @@ data class TransitionPlan(
     val echoSeconds: Double = 0.0,
     /** Reverb sent alongside the echo out, 0..1; only Astral Mix asks for it. */
     val echoWash: Double = 0.0,
+    /**
+     * Astral Mix only, as are the three below. The length of the outgoing loop,
+     * whose grid starts at [transitionStart]; 0 for no loop.
+     */
+    val loopSeconds: Double = 0.0,
+    /** Fade on the steady-loudness pair, a² + b² = 1, rather than the DJ fader curves. */
+    val constantPower: Boolean = false,
+    /** Hold each song's peaks, estimated between samples, under -1 dB while they overlap. */
+    val peakCeiling: Boolean = false,
+    /** How much louder the incoming song measures than the outgoing one, in dB; null if unmeasured. */
+    val loudnessDeltaDb: Double? = null,
     /** Why the policy landed where it did, when it declined to be more ambitious. */
     val policyReasons: List<String> = emptyList(),
 ) {

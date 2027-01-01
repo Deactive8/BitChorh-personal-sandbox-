@@ -2,6 +2,7 @@ package com.music.bitchord
 
 import com.music.bitchord.playback.smart.AstralStyle
 import com.music.bitchord.playback.smart.CamelotMatch
+import com.music.bitchord.playback.smart.EnergySample
 import com.music.bitchord.playback.smart.TrackAnalysis
 import com.music.bitchord.playback.smart.TransitionStyle
 import com.music.bitchord.playback.smart.TransitionTrackInfo
@@ -88,10 +89,39 @@ class AstralMixPlannerTest {
     @Test
     fun `tempos too far to stretch are echoed out with room for the tail`() {
         val result = plan(analysis(120.0), analysis(135.0))
-        assertEquals(AstralStyle.LOOP_FX, result.style)
+        assertEquals(AstralStyle.ECHO_OUT, result.style)
         assertTrue(result.plan.echoSeconds > 0)
         assertTrue(result.plan.echoWash > 0)
         assertTrue(result.plan.transitionEnd <= length - echoTailSeconds(result.plan.echoSeconds) + 1e-9)
+    }
+
+    private fun withVocals(analysis: TrackAnalysis, vocal: Double) = analysis.copy(
+        energyCurve = (0 until length.toInt()).map { EnergySample(it.toDouble(), 1.0) },
+        vocalActivityMask = List(length.toInt()) { vocal },
+    )
+
+    @Test
+    fun `an unsung ending is looped when tempos are too far to stretch`() {
+        val result = plan(withVocals(analysis(120.0), 0.0), analysis(135.0))
+        assertEquals(AstralStyle.LOOP_OUT, result.style)
+        assertEquals("one bar", 2.0, result.plan.loopSeconds, 1e-9)
+        assertEquals("four times through", 8.0, result.plan.transitionEnd - result.plan.transitionStart, 1e-6)
+        assertTrue(result.plan.echoSeconds > 0)
+    }
+
+    @Test
+    fun `a sung ending is echoed out rather than looped`() {
+        val result = plan(withVocals(analysis(120.0), 0.9), analysis(135.0))
+        assertEquals(AstralStyle.ECHO_OUT, result.style)
+        assertEquals(0.0, result.plan.loopSeconds, 0.0)
+    }
+
+    @Test
+    fun `measured loudness reaches the plan and blends fade at steady loudness`() {
+        val result = plan(analysis(120.0).copy(loudnessLufs = -14.0), analysis(120.0).copy(loudnessLufs = -9.0))
+        assertEquals(5.0, result.plan.loudnessDeltaDb!!, 1e-9)
+        assertTrue(result.plan.constantPower)
+        assertTrue(result.plan.peakCeiling)
     }
 
     @Test

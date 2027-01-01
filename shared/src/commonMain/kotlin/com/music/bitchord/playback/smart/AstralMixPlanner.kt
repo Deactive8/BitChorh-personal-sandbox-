@@ -28,8 +28,11 @@ enum class AstralStyle {
     /** Beats matched, bars lined up, low end swapped at the halfway point. */
     BASS_SWAP,
 
-    /** Tempos too far apart to match: loop out, or echo and reverb out. */
-    LOOP_FX,
+    /** Tempos too far apart to match, ending unsung: loop a bar, sweep it and echo out. */
+    LOOP_OUT,
+
+    /** Tempos too far apart to match, ending sung: echo and reverb out. */
+    ECHO_OUT,
 }
 
 data class AstralPlan(val style: AstralStyle, val plan: TransitionPlan)
@@ -60,6 +63,15 @@ private const val ASTRAL_MAX_INTRO_SKIP = 8.0
 private const val ASTRAL_MAX_BAR_DRIFT = 0.04
 
 private const val ASTRAL_WASH = 0.6
+
+/** Where in a loop out the dry loop is cut and the next song's downbeat lands. */
+const val ASTRAL_LOOP_CUT_AT = 0.75
+
+/** A loop out: one bar heard, then repeated three times. */
+private const val ASTRAL_LOOP_BARS = 4
+
+/** The most of an ending that can be sung for a bar of it to be looped. */
+private const val ASTRAL_LOOP_VOCALS = 0.15
 
 /** An ending this far below the song's loud end has already faded out. */
 private const val ASTRAL_FADED_OUT = 0.3
@@ -140,6 +152,20 @@ private fun astralFadedOut(analysis: TrackAnalysis, end: Double): Boolean {
 }
 
 /**
+ * Whether the outgoing song is free of singing between [start] and [end], where
+ * a repeated bar would otherwise stutter a word. No mask is no evidence, and
+ * answers no.
+ */
+private fun astralUnsung(analysis: TrackAnalysis, start: Double, end: Double): Boolean {
+    val curve = analysis.energyCurve
+    val mask = analysis.vocalActivityMask
+    if (mask.isEmpty() || mask.size != curve.size) return false
+    val window = curve.indices.filter { curve[it].time >= start && curve[it].time <= end }
+    if (window.isEmpty()) return false
+    return window.count { mask[it] >= VOCAL_ACTIVE_THRESHOLD } <= window.size * ASTRAL_LOOP_VOCALS
+}
+
+/**
  * Picks and lays out the transition from [currentTrack] into [nextTrack].
  * Called on every tick, like [planTransition]; times are outgoing seconds.
  */
@@ -164,9 +190,17 @@ fun planAstralMix(
     fun finish(style: AstralStyle, plan: TransitionPlan): AstralPlan {
         val started = now >= plan.transitionStart
         val name = "astral-" + style.name.lowercase().replace('_', '-')
+        val outgoingLoudness = analysis.loudnessLufs
+        val incomingLoudness = nextAnalysis.loudnessLufs
         return AstralPlan(
             style,
             plan.copy(
+                peakCeiling = true,
+                loudnessDeltaDb = if (outgoingLoudness != null && incomingLoudness != null) {
+                    incomingLoudness - outgoingLoudness
+                } else {
+                    null
+                },
                 shouldStart = started,
                 markerVisible = true,
                 fadeSeconds = plan.transitionEnd - plan.transitionStart,
@@ -213,6 +247,7 @@ fun planAstralMix(
                 transitionStart = start,
                 transitionEnd = contentEnd,
                 transitionStyle = TransitionStyle.EQUAL_POWER,
+                constantPower = true,
                 incomingCueTime = firstSound,
                 incomingHandoffTime = firstSound,
                 vocalOverlap = vocals(start, contentEnd, firstSound),
@@ -272,6 +307,7 @@ fun planAstralMix(
                 transitionEnd = end,
                 handoffDuration = seconds,
                 transitionStyle = TransitionStyle.DJ_BLEND,
+                constantPower = true,
                 incomingCueTime = entry,
                 incomingHandoffTime = entry + seconds / 2 * rate,
                 incomingPlaybackRate = rate,
@@ -305,6 +341,37 @@ fun planAstralMix(
     if (gap > ASTRAL_CUT_GAP) return cleanCut("tempo-gap")
     if (astralFadedOut(analysis, contentEnd)) return cleanCut("faded-out")
 
+    val entry = astralEntry(nextAnalysis, inGrid)
+
+    // Loop out over four bars, when the ending has no singing to stutter.
+    val loopSpan = ASTRAL_LOOP_BARS * outGrid.barSeconds
+    val loopStart = outGrid.downbeats.lastOrNull { it + loopSpan <= contentEnd + 0.1 }
+        ?.takeIf { contentEnd - (it + loopSpan) <= outGrid.barSeconds * 2 }
+    if (loopStart != null && astralUnsung(analysis, loopStart, loopStart + loopSpan)) {
+        if (now > loopStart + outGrid.beatSeconds) return shortFade("joined-late")
+        val cue = if (entry == null) firstSound else max(firstSound, entry - loopSpan * ASTRAL_LOOP_CUT_AT)
+        return finish(
+            AstralStyle.LOOP_OUT,
+            TransitionPlan(
+                transitionStart = loopStart,
+                transitionEnd = loopStart + loopSpan,
+                handoffDuration = loopSpan,
+                transitionStyle = TransitionStyle.DJ_FILTER,
+                filterVariant = FilterTransitionVariant.ECHO_RIDE,
+                filterSweep = FILTER_SWEEP,
+                loopSeconds = outGrid.barSeconds,
+                incomingCueTime = cue,
+                incomingHandoffTime = entry ?: cue,
+                transitionBeats = ASTRAL_LOOP_BARS * ASTRAL_BEATS_PER_BAR,
+                beatSeconds = outGrid.beatSeconds,
+                echoSeconds = min(outGrid.beatSeconds / 2, MAX_ECHO_SECONDS),
+                echoWash = ASTRAL_WASH,
+                vocalOverlap = vocals(loopStart, loopStart + loopSpan, cue),
+                policyReasons = listOf("tempo-gap"),
+            ),
+        )
+    }
+
     // Echo out over two bars: the dry song leaves on the bar line halfway and its repeats ring on.
     val beat = outGrid.beatSeconds
     val echo = min(beat / 2, MAX_ECHO_SECONDS)
@@ -316,11 +383,10 @@ fun planAstralMix(
         ?: return shortFade("no-room-to-echo")
     if (now > start + beat) return shortFade("joined-late")
     val end = start + seconds
-    val entry = astralEntry(nextAnalysis, inGrid)
     // The next song's first downbeat lands where the dry outgoing one is cut.
     val cue = if (entry == null) firstSound else max(firstSound, entry - seconds * FILTER_ECHO_AT)
     return finish(
-        AstralStyle.LOOP_FX,
+        AstralStyle.ECHO_OUT,
         TransitionPlan(
             transitionStart = start,
             transitionEnd = end,

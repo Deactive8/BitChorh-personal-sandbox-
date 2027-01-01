@@ -114,6 +114,8 @@ data class TrackAnalysis(
      * judge one bar's loudness, which the 240-point [energyCurve] is not.
      */
     val levelWindows: List<CurveWindow> = emptyList(),
+    /** Integrated loudness of the whole track, see [Loudness]; null where it wasn't measured. */
+    val loudnessLufs: Double? = null,
 ) {
     /**
      * Whether this analysis actually describes a track, as opposed to standing
