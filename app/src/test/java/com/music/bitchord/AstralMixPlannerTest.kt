@@ -4,13 +4,16 @@ import com.music.bitchord.playback.smart.AstralStyle
 import com.music.bitchord.playback.smart.CamelotMatch
 import com.music.bitchord.playback.smart.EnergySample
 import com.music.bitchord.playback.smart.TrackAnalysis
+import com.music.bitchord.playback.smart.TransitionPlan
 import com.music.bitchord.playback.smart.TransitionStyle
 import com.music.bitchord.playback.smart.TransitionTrackInfo
 import com.music.bitchord.playback.smart.camelotCode
 import com.music.bitchord.playback.smart.camelotMatch
+import com.music.bitchord.playback.smart.describeAstralMix
 import com.music.bitchord.playback.smart.echoTailSeconds
 import com.music.bitchord.playback.smart.planAstralMix
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -139,5 +142,40 @@ class AstralMixPlannerTest {
         assertEquals(CamelotMatch.RELATIVE, camelotMatch("C major", "A minor"))
         assertEquals(CamelotMatch.CLASH, camelotMatch("C major", "F♯ major"))
         assertEquals(CamelotMatch.UNKNOWN, camelotMatch("", "C major"))
+    }
+
+    @Test
+    fun `stats count down to a bass swap and say how it is mixed`() {
+        val result = plan(analysis(120.0), analysis(122.0, "G major"))
+        assertEquals(
+            "Astral Mix · bass swap in 34 s · 8 bars · next at 0.984× · neighbouring key · next turned down 2.1 dB",
+            describeAstralMix(result.plan, inSeconds = 33.2, levelGapDb = 2.14),
+        )
+    }
+
+    @Test
+    fun `stats follow a running bass swap`() {
+        val result = plan(analysis(120.0), analysis(120.0))
+        assertEquals(
+            "Astral Mix · bass swap now · bass changes over in 4 s",
+            describeAstralMix(result.plan, progress = 0.25, spanSeconds = 16.0),
+        )
+        assertEquals(
+            "Astral Mix · bass swap now · bass is now the next song's",
+            describeAstralMix(result.plan, progress = 0.75, spanSeconds = 16.0),
+        )
+    }
+
+    @Test
+    fun `stats say why nothing is mixed`() {
+        val gapless = plan(analysis(120.0), analysis(120.0), album = "LP")
+        assertEquals("Astral Mix · gapless · same album, nothing to mix", describeAstralMix(gapless.plan))
+        val cut = plan(analysis(90.0), analysis(125.0))
+        assertEquals("Astral Mix · clean cut now · tempos too far apart", describeAstralMix(cut.plan, levelGapDb = 3.0))
+    }
+
+    @Test
+    fun `stats leave another mixer's plan alone`() {
+        assertNull(describeAstralMix(TransitionPlan(reason = "dj-blend")))
     }
 }

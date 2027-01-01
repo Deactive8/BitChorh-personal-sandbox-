@@ -1,8 +1,11 @@
 package com.music.bitchord.playback.smart
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /*
  * Astral Mix (beta): a second transition planner, listed beside Automix.
@@ -63,6 +66,9 @@ private const val ASTRAL_MAX_INTRO_SKIP = 8.0
 private const val ASTRAL_MAX_BAR_DRIFT = 0.04
 
 private const val ASTRAL_WASH = 0.6
+
+/** The most the louder song is turned down to match the quieter. */
+const val ASTRAL_MAX_MATCH_DB = 6.0
 
 /** Where in a loop out the dry loop is cut and the next song's downbeat lands. */
 const val ASTRAL_LOOP_CUT_AT = 0.75
@@ -405,3 +411,98 @@ fun planAstralMix(
         ),
     )
 }
+
+/** A non-negative number to a fixed number of decimal places, without the JVM's formatter. */
+private fun decimals(value: Double, places: Int): String {
+    var scale = 1L
+    repeat(places) { scale *= 10 }
+    val scaled = (value * scale).roundToLong()
+    return "${scaled / scale}.${(scaled % scale).toString().padStart(places, '0')}"
+}
+
+/**
+ * The stats for nerds line: what Astral Mix will do with a pair, or is doing now.
+ *
+ * [progress] is how far through a running transition, null before it starts,
+ * when [inSeconds] counts down to it. [levelGapDb] is how much louder the next
+ * song would be as played. Null for a plan that isn't Astral Mix's own.
+ */
+fun describeAstralMix(
+    plan: TransitionPlan,
+    inSeconds: Double = 0.0,
+    progress: Double? = null,
+    spanSeconds: Double = plan.fadeSeconds,
+    levelGapDb: Double = 0.0,
+): String? {
+    val name = "Astral Mix"
+    when (plan.reason) {
+        "astral-gapless" -> return "$name · gapless · same album, nothing to mix"
+        "blocked-speech" -> return "$name · no mix · spoken track"
+        "short-duration-guard" -> return "$name · no mix · song too short"
+    }
+    val style = AstralStyle.entries.firstOrNull {
+        plan.reason.removePrefix("before-") == "astral-" + it.name.lowercase().replace('_', '-')
+    } ?: return null
+    val title = style.name.lowercase().replace('_', ' ')
+    val left = { fraction: Double, at: Double -> ceil((at - fraction) * spanSeconds).toInt().coerceAtLeast(1) }
+
+    if (progress != null) {
+        val stage = when (style) {
+            AstralStyle.BASS_SWAP ->
+                if (progress < plan.bassSwapFraction) {
+                    "bass changes over in ${left(progress, plan.bassSwapFraction)} s"
+                } else {
+                    "bass is now the next song's"
+                }
+            AstralStyle.LOOP_OUT -> when {
+                progress < 1.0 / ASTRAL_LOOP_BARS -> "last bar, loop coming"
+                progress < ASTRAL_LOOP_CUT_AT -> "looping one bar, filtering it"
+                else -> "next song in, loop echoing out"
+            }
+            AstralStyle.ECHO_OUT ->
+                if (progress < FILTER_ECHO_AT) "building the echo" else "next song in, echo ringing out"
+            else -> "${(progress.coerceIn(0.0, 1.0) * 100).roundToInt()}%"
+        }
+        return "$name · $title now · $stage"
+    }
+
+    val whenText = if (inSeconds > 0) "in ${ceil(inSeconds).toInt()} s" else "now"
+    val why = plan.policyReasons.firstOrNull()
+    val details = mutableListOf<String>()
+    val bars = plan.transitionBeats / ASTRAL_BEATS_PER_BAR
+    // A cut is too short for its length to mean anything.
+    if (style != AstralStyle.CLEAN_CUT) {
+        details += if (bars > 0) "$bars bars" else "${decimals(plan.fadeSeconds, 1)} s"
+    }
+    if (style == AstralStyle.BASS_SWAP) {
+        val rate = plan.incomingPlaybackRate
+        details += if (abs(rate - 1) < 0.0005) "same tempo" else "next at ${decimals(rate, 3)}×"
+    }
+    when (why) {
+        "camelot-same" -> "same key"
+        "camelot-adjacent" -> "neighbouring key"
+        "camelot-relative" -> "relative key"
+        "camelot-boost" -> "key steps up"
+        "camelot-clash" -> "keys clash, kept short"
+        "camelot-unknown" -> "key unknown"
+        "analysis-not-ready" -> "not analysed yet"
+        "live-recording" -> "live recording"
+        "outgoing-grid" -> "no steady beat in this song"
+        "incoming-grid" -> "no steady beat in next song"
+        "tempo" -> "tempo unknown"
+        "no-incoming-downbeat" -> "no downbeat to come in on"
+        "no-room-to-blend" -> "no room to blend"
+        "no-room-to-echo" -> "no room to echo"
+        "joined-late" -> "too late to beat-match"
+        "tempo-gap" -> "tempos too far apart"
+        "faded-out" -> "song already faded out"
+        else -> null
+    }?.let { details += it }
+    // A cut is over before a level change could be heard.
+    if (style != AstralStyle.CLEAN_CUT && abs(levelGapDb) >= 0.5) {
+        val amount = decimals(min(abs(levelGapDb), ASTRAL_MAX_MATCH_DB), 1)
+        details += if (levelGapDb > 0) "next turned down $amount dB" else "this one turned down $amount dB"
+    }
+    return "$name · $title $whenText · ${details.joinToString(" · ")}"
+}
+

@@ -503,9 +503,9 @@ private fun NerdStatsLines(song: Song) {
                 // the audio, this one describes the app, and the ranking
                 // should show.
                 color = Color.White.copy(alpha = 0.5f),
-                // The detailed line runs long on a phone: a second line rather
+                // The detailed line runs long on a phone: more lines rather
                 // than an ellipsis through the part that says what the mix is.
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
